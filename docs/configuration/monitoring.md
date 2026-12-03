@@ -32,6 +32,29 @@ monitoring_password: "your_monitoring_password"
 Module data is written to the [storage](storage.md) as the `modules` series, keyed by the
 optimizer serial number.
 
+## Module payload
+
+Every 15 minutes each module is published under:
+
+```
+monitoring/module/{serialnumber}
+```
+
+The payload carries:
+
+| Field | Description |
+|---|---|
+| `info` | The module itself: `identifier`, `serialnumber`, `name` and `type` |
+| `inverter` | The inverter the module is wired to, with the same fields as `info` |
+| `string` | The string the module sits in, with the same fields as `info`; `serialnumber` is always `null` |
+| `energy` | Energy produced today, in watt hours |
+| `power` | Average power per hour today, in watts, keyed by timestamp |
+| `power_today` | The same hourly values, keyed by `HH:MM` |
+
+`inverter` and `string` come from the site layout read at startup. They let a consumer compare
+a module with its peers on the same string or inverter, which tells a shaded or failing module
+from a dull day, without keeping its own table of which optimizer belongs where.
+
 ## EV charger monitoring and control
 
 EV chargers registered in the same monitoring account are discovered automatically at startup.
