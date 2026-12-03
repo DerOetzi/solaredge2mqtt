@@ -1,6 +1,7 @@
 """Tests for MonitoringSite service with mocking."""
 
 import asyncio
+import json
 from datetime import datetime, timezone
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
@@ -12,9 +13,14 @@ from solaredge2mqtt.core.exceptions import (
     ConfigurationException,
     InvalidDataException,
 )
+from solaredge2mqtt.core.mqtt.events import MQTTPublishEvent
 from solaredge2mqtt.core.timer.events import Interval15MinTriggerEvent
 from solaredge2mqtt.services.monitoring import MonitoringSite
-from solaredge2mqtt.services.monitoring.models import LogicalModule
+from solaredge2mqtt.services.monitoring.models import (
+    LogicalInfo,
+    LogicalModule,
+    LogicalString,
+)
 from solaredge2mqtt.services.monitoring.settings import MonitoringSettings
 
 
@@ -261,6 +267,28 @@ class TestMonitoringSitePublishMQTT:
         await site.publish_mqtt({"SN123": mock_module}, 0, 0)
 
         assert mock_event_bus.emit.call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_publish_mqtt_carries_inverter_and_string(
+        self, mock_monitoring_settings, mock_event_bus, mock_storage
+    ):
+        """Test publish_mqtt sends each module with its inverter and string."""
+        site = make_site_with_layout(
+            mock_monitoring_settings,
+            mock_storage,
+            [make_inverter("INV1-A1", 1, "OPT1-B1")],
+        )
+        modules = await site.get_modules_energy()
+
+        await site.publish_mqtt(modules, 0, 0)
+
+        event = mock_event_bus.emit.call_args_list[0].args[0]
+        assert isinstance(event, MQTTPublishEvent)
+        assert isinstance(event.payload, LogicalModule)
+        payload = json.loads(event.payload.model_dump_json())
+        assert event.topic == "monitoring/module/OPT1-B1"
+        assert payload["inverter"]["serialnumber"] == "INV1-A1"
+        assert payload["string"]["name"] == "String 1.1"
 
 
 class TestMonitoringSiteGetData:
@@ -580,6 +608,58 @@ def make_folder(name: str, children: list[dict]) -> dict:
     return {"type": "FOLDER", "name": name, "children": children}
 
 
+def make_inverter(serial: str, order: int, optimizer: str) -> dict:
+    """Build a logical inverter node with one string holding one optimizer,
+    numbered and identified the way the portal does it."""
+    identifier = serial.split("-")[0]
+    return {
+        "name": f"Inverter {order}",
+        "serial": serial,
+        "type": "INVERTER",
+        "displayOrder": order,
+        "properties": {"identifier": identifier},
+        "children": [
+            make_folder(
+                "STRING",
+                [
+                    {
+                        "name": f"String {order}.1",
+                        "type": "STRING",
+                        "displayOrder": f"{order}.1",
+                        "properties": {"identifier": f"{identifier}_0"},
+                        "children": [
+                            make_folder(
+                                "OPTIMIZER",
+                                [
+                                    {
+                                        "name": f"{order}.1.1",
+                                        "serial": optimizer,
+                                        "type": "OPTIMIZER",
+                                        "displayOrder": f"{order}.1.1",
+                                        "properties": {
+                                            "identifier": optimizer.split("-")[0]
+                                        },
+                                    }
+                                ],
+                            )
+                        ],
+                    }
+                ],
+            )
+        ],
+    }
+
+
+def make_site_with_layout(
+    settings: MonitoringSettings, storage: AsyncMock, inverters: list[dict]
+) -> MonitoringSite:
+    """Build a site whose cached layout holds the given inverter nodes."""
+    site = MonitoringSite(settings, storage)
+    site._cached_structure = {"children": [make_folder("INVERTER", inverters)]}
+    site._get_energy_by_inverter = AsyncMock(return_value={})
+    return site
+
+
 class TestMonitoringSiteParseInverters:
     """Tests for MonitoringSite _parse_inverters."""
 
@@ -796,6 +876,18 @@ class TestMonitoringSiteParseStrings:
         assert inverter.strings == []
 
 
+INVERTER_INFO = LogicalInfo(
+    identifier="INV1", serialnumber="INV1-A1", name="Inverter 1", type="INVERTER"
+)
+
+
+def make_string() -> LogicalString:
+    """Build an empty logical string to parse optimizers into."""
+    return LogicalString(
+        info=LogicalInfo(identifier="INV1_0", name="String 1.1", type="STRING")
+    )
+
+
 class TestMonitoringSiteParsePanels:
     """Tests for MonitoringSite _parse_panels."""
 
@@ -803,8 +895,7 @@ class TestMonitoringSiteParsePanels:
         """Test _parse_panels parses optimizer data nested under a FOLDER."""
         site = MonitoringSite(mock_monitoring_settings, mock_storage)
 
-        string = MagicMock()
-        string.modules = []
+        string = make_string()
 
         string_node = {
             "children": [
@@ -822,7 +913,7 @@ class TestMonitoringSiteParsePanels:
             ]
         }
 
-        site._parse_panels(string, string_node, {})
+        site._parse_panels(INVERTER_INFO, string, string_node, {})
 
         assert len(string.modules) == 1
 
@@ -832,8 +923,7 @@ class TestMonitoringSiteParsePanels:
         """Test _parse_panels attaches energy matched by optimizer serial."""
         site = MonitoringSite(mock_monitoring_settings, mock_storage)
 
-        string = MagicMock()
-        string.modules = []
+        string = make_string()
 
         string_node = {
             "children": [
@@ -851,7 +941,7 @@ class TestMonitoringSiteParsePanels:
             ]
         }
 
-        site._parse_panels(string, string_node, {"PAN1-C1": 42.0})
+        site._parse_panels(INVERTER_INFO, string, string_node, {"PAN1-C1": 42.0})
 
         assert string.modules[0].energy == pytest.approx(42.0)
 
@@ -862,8 +952,7 @@ class TestMonitoringSiteParsePanels:
         mismatched type."""
         site = MonitoringSite(mock_monitoring_settings, mock_storage)
 
-        string = MagicMock()
-        string.modules = []
+        string = make_string()
 
         string_node = {
             "children": [
@@ -880,7 +969,7 @@ class TestMonitoringSiteParsePanels:
             ]
         }
 
-        site._parse_panels(string, string_node, {})
+        site._parse_panels(INVERTER_INFO, string, string_node, {})
 
         assert string.modules == []
 
@@ -983,6 +1072,41 @@ class TestMonitoringSiteGetModulesEnergyFull:
         await site.get_modules_energy()
 
         site._get_logical.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_get_modules_energy_gives_each_module_its_inverter_and_string(
+        self, mock_monitoring_settings, mock_event_bus, mock_storage
+    ):
+        """Test get_modules_energy sets the inverter and string of each module."""
+        site = make_site_with_layout(
+            mock_monitoring_settings,
+            mock_storage,
+            [
+                make_inverter("INV1-A1", 1, "OPT1-B1"),
+                make_inverter("INV2-A2", 2, "OPT2-B2"),
+            ],
+        )
+
+        result = await site.get_modules_energy()
+
+        assert result["OPT1"].inverter == LogicalInfo(
+            identifier="INV1",
+            serialnumber="INV1-A1",
+            name="Inverter 1",
+            type="INVERTER",
+        )
+        assert result["OPT1"].string == LogicalInfo(
+            identifier="INV1_0", name="String 1.1", type="STRING"
+        )
+        assert result["OPT2"].inverter == LogicalInfo(
+            identifier="INV2",
+            serialnumber="INV2-A2",
+            name="Inverter 2",
+            type="INVERTER",
+        )
+        assert result["OPT2"].string == LogicalInfo(
+            identifier="INV2_0", name="String 2.1", type="STRING"
+        )
 
     @pytest.mark.asyncio
     async def test_get_modules_energy_raises_when_structure_unavailable(

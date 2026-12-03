@@ -77,6 +77,8 @@ class LogicalString(BaseModel):
 
 class LogicalModule(BaseModel):
     info: LogicalInfo
+    inverter: LogicalInfo | None = Field(default=None)
+    string: LogicalInfo | None = Field(default=None)
     energy: float | None = Field(default=None)
     power: dict[datetime, float] | None = Field(default=None)
 

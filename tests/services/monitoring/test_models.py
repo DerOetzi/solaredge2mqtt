@@ -1,5 +1,6 @@
 """Tests for monitoring models module."""
 
+import json
 from datetime import datetime, timezone
 from typing import cast
 
@@ -411,6 +412,22 @@ class TestLogicalModule:
         assert module.info.identifier == "3"
         assert module.energy == pytest.approx(100.0)
         assert module.power is None
+
+    def test_logical_module_without_inverter_and_string(self):
+        """Test LogicalModule defaults inverter and string to null."""
+        info = LogicalInfo(
+            identifier="3",
+            serialnumber="MOD001",
+            name="Panel 1",
+            type="PANEL",
+        )
+        module = LogicalModule(info=info)
+
+        payload = json.loads(module.model_dump_json())
+
+        assert module.inverter is None
+        assert module.string is None
+        assert (payload["inverter"], payload["string"]) == (None, None)
 
     def test_logical_module_with_none_energy(self):
         """Test LogicalModule with None energy."""
