@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -41,8 +42,15 @@ class TestPriceInput:
             [],
             [{"consumption": 0.31}] * (MAX_PRICE_ENTRIES + 1),
             "0.31",
+            {"consumption": float("nan")},
+            {"delivery": float("inf")},
+            {"consumption": float("-inf")},
         ],
     )
     def test_invalid_payloads_are_rejected(self, payload):
         with pytest.raises(ValidationError):
             PriceInput.model_validate(payload)
+
+    def test_nan_from_json_is_rejected(self):
+        with pytest.raises(ValidationError):
+            PriceInput.model_validate(json.loads('{"consumption": NaN}'))

@@ -12,8 +12,8 @@ MAX_PRICE_ENTRIES = 400
 
 class PriceEntryInput(BaseInputField):
     start: datetime | None = Field(default=None)
-    consumption: float | None = Field(default=None)
-    delivery: float | None = Field(default=None)
+    consumption: float | None = Field(default=None, allow_inf_nan=False)
+    delivery: float | None = Field(default=None, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def require_price(self) -> Self:
