@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Literal, TypeAlias
 
 from pymodbus.client import ModbusTcpClient
@@ -96,7 +97,7 @@ class SunSpecRequestRegisterBundle:
         return length
 
     def decode_response(
-        self, registers: list[int], data: SunSpecPayload
+        self, registers: Sequence[int], data: SunSpecPayload
     ) -> SunSpecPayload:
         for register in self._registers:
             offset = register.address - self.address
@@ -175,7 +176,7 @@ class SunSpecRegister(EnumModel):
         return cache[required_only]
 
     def decode_response(
-        self, registers: list[int], data: SunSpecPayload
+        self, registers: Sequence[int], data: SunSpecPayload
     ) -> SunSpecPayload:
         try:
             value = ModbusTcpClient.convert_from_registers(

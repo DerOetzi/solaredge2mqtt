@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+
+
 class InvalidRegisterDataException(Exception):
     """
     Exception raised when register data cannot be decoded properly.
@@ -10,7 +13,7 @@ class InvalidRegisterDataException(Exception):
         self,
         register_id: str,
         address: int | None,
-        raw_values: list[int],
+        raw_values: Sequence[int],
         original_error: Exception | None,
     ) -> None:
         self.register_id = register_id
