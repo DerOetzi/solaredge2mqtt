@@ -1942,6 +1942,7 @@ docs = [
     { name = "mkdocs-material" },
 ]
 forecast = [
+    { name = "pandas" },
     { name = "pvlearn" },
 ]
 
@@ -1955,10 +1956,11 @@ requires-dist = [
     { name = "loguru", specifier = "==0.8.0" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = "==1.6.1" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = "==9.8.2" },
+    { name = "pandas", marker = "extra == 'forecast'", specifier = ">=3.1,<4" },
     { name = "platformdirs", specifier = "==4.14.9" },
     { name = "pvlearn", marker = "extra == 'forecast'", specifier = "==0.8.1" },
     { name = "pyarrow", marker = "extra == 'dev'", specifier = "==26.0.1" },
-    { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pydantic", specifier = ">=2.14,<3" },
     { name = "pymodbus", specifier = "==3.16.3" },
     { name = "pyright", marker = "extra == 'dev'", specifier = "==1.1.414" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
