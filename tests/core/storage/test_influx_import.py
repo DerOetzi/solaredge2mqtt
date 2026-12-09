@@ -269,6 +269,30 @@ class TestImportFromLineProtocol:
         assert imported == 11
 
     @pytest.mark.asyncio
+    async def test_upgrades_history_of_older_releases(self, storage, tmp_path):
+        """Renamed fields and the dropped cumulated unit land in today's shape."""
+        dump = tmp_path / "renamed.lp"
+        dump.write_text(
+            "energy,unit=cumulated inverter_pv_production=4.5,pv_production=5.5 "
+            "1704067200000000000\n"
+            "energy,unit=leader inverter_battery_production=2.5 "
+            "1704067200000000000\n",
+            encoding="utf-8",
+        )
+
+        await import_from_line_protocol(storage, dump)
+
+        rows = await storage.fetch_all(
+            "SELECT field, tags FROM series ORDER BY field, tags"
+        )
+
+        assert [(row["field"], row["tags"]) for row in rows] == [
+            ("inverter_battery_ac_output", "unit=leader"),
+            ("inverter_pv_ac_output", ""),
+            ("pv_production", ""),
+        ]
+
+    @pytest.mark.asyncio
     async def test_applies_the_transform(self, storage):
         """The migration converts the stored schema through this hook."""
 

@@ -233,8 +233,8 @@ class InverterEnergy(Solaredge2MQTTBaseModel):
     production: float = Field(**HASensor.ENERGY_KWH.field("Production"))
     consumption: float = Field(**HASensor.ENERGY_KWH.field("Consumption"))
     dc_power: float = Field(**HASensor.ENERGY_KWH.field("DC production"))
-    pv_production: float = Field(**HASensor.ENERGY_KWH.field("PV production"))
-    battery_production: float = Field(**HASensor.ENERGY_KWH.field("Battery production"))
+    pv_ac_output: float = Field(**HASensor.ENERGY_KWH.field("PV AC output"))
+    battery_ac_output: float = Field(**HASensor.ENERGY_KWH.field("Battery AC output"))
 
 
 class GridEnergy(Solaredge2MQTTBaseModel):

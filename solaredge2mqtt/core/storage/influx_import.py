@@ -66,6 +66,11 @@ PointTransform = Callable[[Point], "Point | None"]
 
 LINE_PROTOCOL_SUFFIXES = (".lp", ".txt")
 
+RENAMED_FIELDS: dict[str, str] = {
+    "inverter_pv_production": "inverter_pv_ac_output",
+    "inverter_battery_production": "inverter_battery_ac_output",
+}
+
 
 class InfluxCredentials:
     def __init__(self, url: str, token: str, org: str, bucket: str) -> None:
@@ -305,7 +310,20 @@ def _written_rows(points: list[Point]) -> int:
     )
 
 
+def _upgrade_point(point: Point) -> Point:
+    point.fields = {
+        RENAMED_FIELDS.get(key, key): value for key, value in point.fields.items()
+    }
+
+    if point.tags.get("unit") == "cumulated":
+        del point.tags["unit"]
+
+    return point
+
+
 def _transform(points: list[Point], transform: PointTransform | None) -> list[Point]:
+    points = [_upgrade_point(point) for point in points]
+
     if transform is None:
         return points
 
