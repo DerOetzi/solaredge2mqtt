@@ -158,6 +158,15 @@ async def migrate(connection: aiosqlite.Connection) -> int:
 
     for version in range(current + 1, SCHEMA_VERSION + 1):
         logger.info(f"Applying storage schema migration {version}")
+        await _apply_migration(connection, version)
+
+    return SCHEMA_VERSION
+
+
+async def _apply_migration(connection: aiosqlite.Connection, version: int) -> None:
+    await connection.execute("BEGIN IMMEDIATE")
+
+    try:
         for statement in MIGRATIONS[version]:
             await connection.execute(statement)
 
@@ -165,6 +174,8 @@ async def migrate(connection: aiosqlite.Connection) -> int:
             "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
             (version, int(datetime.now(tz=timezone.utc).timestamp())),
         )
-        await connection.commit()
+    except BaseException:
+        await connection.execute("ROLLBACK")
+        raise
 
-    return SCHEMA_VERSION
+    await connection.execute("COMMIT")

@@ -1,5 +1,7 @@
 """Tests for the storage schema creation and migration."""
 
+import sqlite3
+
 import aiosqlite
 import pytest
 from loguru import logger as loguru_logger
@@ -173,6 +175,33 @@ class TestMigrationToVersionTwo:
             ("inverter_pv_ac_output", ""),
             ("inverter_pv_ac_output", "unit=leader"),
         ]
+
+    @pytest.mark.asyncio
+    async def test_failed_migration_leaves_version_one_untouched(
+        self, tmp_path, monkeypatch
+    ):
+        """An interrupted migration must not leave a half migrated database."""
+        connection = await open_version_one(tmp_path / "v1.db")
+        try:
+            await add_series(
+                connection, "energy", "inverter_pv_production", "unit=cumulated", []
+            )
+            monkeypatch.setitem(
+                MIGRATIONS, 2, (*MIGRATIONS[2], "SELECT * FROM missing_table")
+            )
+
+            with pytest.raises(sqlite3.OperationalError):
+                await migrate(connection)
+
+            series = await fetch(connection, "SELECT field, tags FROM series")
+            tags = await fetch(connection, "SELECT tag_key, tag_value FROM series_tag")
+            version = await read_schema_version(connection)
+        finally:
+            await connection.close()
+
+        assert series == [("inverter_pv_production", "unit=cumulated")]
+        assert tags == [("unit", "cumulated")]
+        assert version == 1
 
     @pytest.mark.asyncio
     async def test_drops_the_cumulated_unit(self, tmp_path):
