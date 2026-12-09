@@ -10,6 +10,8 @@ from solaredge2mqtt.core.storage.queries import (
     EXCLUDED_POWER_FIELDS,
     PRICE_MEASUREMENT,
 )
+from solaredge2mqtt.core.storage.retention import apply_raw_retention
+from solaredge2mqtt.core.storage.settings import StorageSettings
 from solaredge2mqtt.services.energy.prices import PriceResolver
 from solaredge2mqtt.services.energy.settings import (
     PriceMQTTSettings,
@@ -477,3 +479,24 @@ class TestReceivedPrices:
         consumed = await read(storage, "energy", "money_consumed", "unit=cumulated")
 
         assert consumed[0][1] == pytest.approx(3.595 * 0.30)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("storage_settings", [StorageSettings(retention_raw=2)])
+    async def test_short_retention_keeps_the_price_of_a_recalculated_hour(
+        self, storage, seed
+    ):
+        storage.prices = mqtt_prices()
+        hour = datetime(2026, 8, 19, 10, 0, tzinfo=timezone.utc)
+        await seed(
+            PRICE_MEASUREMENT, "consumption", {}, [(hour - timedelta(minutes=15), 0.40)]
+        )
+        await seed_constant_hour(seed, field="grid_consumption", start=hour)
+
+        await apply_raw_retention(
+            storage, now=datetime(2026, 8, 19, 12, 0, tzinfo=timezone.utc)
+        )
+        await aggregate(storage, now=datetime(2026, 8, 19, 12, 10, tzinfo=timezone.utc))
+
+        consumed = await read(storage, "energy", "money_consumed", "unit=cumulated")
+
+        assert consumed[0][1] == pytest.approx(2.7 * 0.40 + 0.895 * 0.30)

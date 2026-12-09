@@ -75,7 +75,7 @@ class PriceScheduleEntry(BaseModel):
 
 class PriceMQTTSettings(BaseModel):
     enable: bool = Field(default=False)
-    max_age: int = Field(default=60, ge=SLOT_MINUTES)
+    max_age: int = Field(default=60, ge=SLOT_MINUTES, multiple_of=SLOT_MINUTES)
 
     @property
     def max_age_seconds(self) -> int:

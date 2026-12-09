@@ -12,8 +12,11 @@ from solaredge2mqtt.core.storage.retention import (
     run_maintenance,
 )
 from solaredge2mqtt.core.storage.settings import StorageSettings
+from solaredge2mqtt.services.energy.prices import PriceResolver
+from solaredge2mqtt.services.energy.settings import PriceMQTTSettings, PriceSettings
 
 NOW = datetime(2026, 8, 19, 12, 30, tzinfo=timezone.utc)
+PRICE_TIME = datetime(2026, 8, 19, 9, 45, tzinfo=timezone.utc)
 
 
 async def count_points(storage):
@@ -56,6 +59,41 @@ class TestRawRetention:
         )
 
         assert await apply_raw_retention(storage, now=NOW) == 1
+        assert await count_points(storage) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("storage_settings", [StorageSettings(retention_raw=2)])
+    async def test_keeps_prices_valid_for_the_recalculated_hours(self, storage, seed):
+        """A price before the lookback window can still apply inside it."""
+        await seed("powerflow_raw", "grid_consumption", {}, [(PRICE_TIME, 1.0)])
+        await seed(
+            PRICE_MEASUREMENT,
+            "consumption",
+            {},
+            [(PRICE_TIME - timedelta(hours=1), 0.20), (PRICE_TIME, 0.40)],
+        )
+
+        assert await apply_raw_retention(storage, now=NOW) == 2
+        assert await count_points(storage) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "prices",
+        [
+            PriceResolver(
+                PriceSettings(
+                    currency="EUR",
+                    mqtt=PriceMQTTSettings(enable=True, max_age=1800),
+                )
+            )
+        ],
+    )
+    async def test_keeps_prices_for_a_long_max_age(self, storage, seed):
+        """The price window wins when it reaches further than retention_raw."""
+        old = NOW - timedelta(hours=30)
+        await seed(PRICE_MEASUREMENT, "consumption", {}, [(old, 0.30)])
+
+        assert await apply_raw_retention(storage, now=NOW) == 0
         assert await count_points(storage) == 1
 
     @pytest.mark.asyncio

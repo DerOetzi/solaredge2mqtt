@@ -113,7 +113,7 @@ prices:
 | Key | Default | Meaning |
 |---|---|---|
 | `mqtt.enable` | `false` | Subscribe to the price topic |
-| `mqtt.max_age` | `60` | Minutes a received price stays valid, at least `15` |
+| `mqtt.max_age` | `60` | Minutes a received price stays valid, a multiple of `15` |
 
 With `mqtt.enable` the service subscribes to:
 
@@ -155,7 +155,8 @@ How a received price is used:
 - A price that is older than `max_age` is ignored and a warning is logged. Publish at least as
   often as `max_age`, or publish the whole day ahead as a list.
 - Received prices are kept in the [storage](storage.md) and survive a restart. They expire with
-  the raw samples after `retention_raw` hours, future prices are kept until they are used.
+  the raw samples after `retention_raw` hours, but never while they can still apply to an hour
+  that is recalculated. Future prices are kept until they are used.
 - `currency` is still required, and `mqtt.enable` counts as a configured price for both
   directions. A direction you never publish keeps its schedule or flat price, or zero.
 

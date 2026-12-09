@@ -221,9 +221,14 @@ class TestPriceMQTTSettings:
 
         assert not settings.is_configured
 
-    def test_max_age_below_one_slot_is_rejected(self):
+    @pytest.mark.parametrize("max_age", [10, 16, 50])
+    def test_max_age_off_the_quarter_hour_is_rejected(self, max_age):
         with pytest.raises(ValidationError):
-            PriceSettings(mqtt=PriceMQTTSettings(enable=True, max_age=10))
+            PriceMQTTSettings(enable=True, max_age=max_age)
+
+    @pytest.mark.parametrize("max_age", [15, 30, 1440])
+    def test_max_age_on_the_quarter_hour_is_accepted(self, max_age):
+        assert PriceMQTTSettings(enable=True, max_age=max_age).max_age == max_age
 
 
 class TestEnergySettings:

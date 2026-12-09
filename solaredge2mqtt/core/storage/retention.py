@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from solaredge2mqtt.core.logging import logger
+from solaredge2mqtt.core.storage.aggregation import AGGREGATION_LOOKBACK_HOURS
 from solaredge2mqtt.core.storage.periods import add_months, hour_start, month_start
 from solaredge2mqtt.core.storage.queries import (
     DELETE_POINTS_BEFORE,
@@ -13,7 +14,7 @@ from solaredge2mqtt.core.storage.queries import (
 if TYPE_CHECKING:
     from solaredge2mqtt.core.storage import StorageService
 
-RAW_MEASUREMENTS = ("powerflow_raw", "battery_raw", PRICE_MEASUREMENT)
+RAW_MEASUREMENTS = ("powerflow_raw", "battery_raw")
 
 LAST_RETENTION_RUN_KEY = "last_retention_run"
 
@@ -26,17 +27,22 @@ async def apply_raw_retention(
     storage: StorageService, now: datetime | None = None
 ) -> int:
     moment = now or datetime.now(tz=timezone.utc)
-    cutoff = int(
-        (
-            hour_start(moment) - timedelta(hours=storage.settings.retention_raw)
-        ).timestamp()
+    hour = hour_start(moment)
+    cutoff = int((hour - timedelta(hours=storage.settings.retention_raw)).timestamp())
+    price_cutoff = min(
+        cutoff,
+        int((hour - timedelta(hours=AGGREGATION_LOOKBACK_HOURS)).timestamp())
+        - storage.prices.settings.mqtt.max_age_seconds,
     )
 
+    cutoffs = {measurement: cutoff for measurement in RAW_MEASUREMENTS}
+    cutoffs[PRICE_MEASUREMENT] = price_cutoff
+
     deleted = 0
-    for measurement in RAW_MEASUREMENTS:
+    for measurement, limit in cutoffs.items():
         for series_id in await storage.series_ids(measurement):
             deleted += await storage.execute_write(
-                DELETE_POINTS_BEFORE, {"series_id": series_id, "cutoff": cutoff}
+                DELETE_POINTS_BEFORE, {"series_id": series_id, "cutoff": limit}
             )
 
     if deleted:
