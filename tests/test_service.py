@@ -21,6 +21,7 @@ def _build_service() -> Service:
     service.storage = None
     service.powerflow = cast(Any, None)
     service.monitoring = None
+    service.price_receiver = None
     service.weather = None
     service.status_controller = MagicMock()
     service.status_controller.online = AsyncMock()
@@ -36,13 +37,17 @@ def _build_settings(
     forecast_enabled: bool,
     homeassistant_enabled: bool,
     prices_configured: bool = False,
+    prices_mqtt: bool = False,
 ) -> SimpleNamespace:
     """Create lightweight settings object for Service initialization tests."""
     return SimpleNamespace(
         logging_level="INFO",
         interval=5,
         storage=SimpleNamespace(is_configured=storage_configured, debounce_cycles=0),
-        prices=SimpleNamespace(is_configured=prices_configured),
+        prices=SimpleNamespace(
+            is_configured=prices_configured,
+            mqtt=SimpleNamespace(enable=prices_mqtt),
+        ),
         energy=SimpleNamespace(),
         monitoring=SimpleNamespace(is_configured=monitoring_configured),
         is_weather_enabled=weather_enabled,
@@ -143,6 +148,7 @@ class TestServiceInitialization:
             weather_enabled=True,
             forecast_enabled=True,
             homeassistant_enabled=True,
+            prices_mqtt=True,
         )
 
         storage_mock = MagicMock()
@@ -155,6 +161,7 @@ class TestServiceInitialization:
                 "solaredge2mqtt.service.StorageService", return_value=storage_mock
             ) as storage_cls,
             patch("solaredge2mqtt.service.EnergyService") as energy_cls,
+            patch("solaredge2mqtt.service.PriceReceiver") as receiver_cls,
             patch("solaredge2mqtt.service.PowerflowService") as powerflow_cls,
             patch("solaredge2mqtt.service.MonitoringSite") as monitoring_cls,
             patch("solaredge2mqtt.service.WeatherClient") as weather_cls,
@@ -169,6 +176,7 @@ class TestServiceInitialization:
         storage_cls.assert_called_once_with(settings.storage, service.prices, "config")
         assert service.prices.settings is settings.prices
         energy_cls.assert_called_once_with(settings.energy, storage_mock)
+        receiver_cls.assert_called_once_with(storage_mock)
         powerflow_cls.assert_called_once_with(settings, storage_mock)
         monitoring_cls.assert_called_once_with(
             settings.monitoring,
@@ -832,6 +840,50 @@ class TestServiceMainLoop:
 
         monitoring.async_init.assert_awaited_once()
         service.finalize.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_main_loop_subscribes_prices_when_receiver_configured(self):
+        """Main loop should subscribe the price topic on every connection."""
+        service = _build_service()
+        service.settings = cast(
+            Any,
+            SimpleNamespace(
+                mqtt=SimpleNamespace(logging_level=SimpleNamespace(level=40))
+            ),
+        )
+        service.storage = None
+        service.homeassistant = None
+        service.powerflow = MagicMock()
+        service.powerflow.async_init = AsyncMock()
+        service.timer = MagicMock()
+        service.timer.loop = AsyncMock()
+        service.finalize = AsyncMock()
+
+        receiver = MagicMock()
+        receiver.async_init = AsyncMock()
+        service.price_receiver = receiver
+
+        service._start_mqtt_listener = MagicMock()
+        service.schedule_loop = MagicMock()
+
+        mqtt_client = MagicMock()
+        mqtt_client.__aenter__ = AsyncMock(return_value=mqtt_client)
+        mqtt_client.__aexit__ = AsyncMock(return_value=None)
+
+        async def gather_side_effect(*_args, **_kwargs):
+            await asyncio.to_thread(lambda: None)
+            service.cancel_request.set()
+            return None
+
+        with (
+            patch("solaredge2mqtt.service.MQTTClient", return_value=mqtt_client),
+            patch(
+                "solaredge2mqtt.service.asyncio.gather", side_effect=gather_side_effect
+            ),
+        ):
+            await service.main_loop()
+
+        receiver.async_init.assert_awaited_once()
 
 
 class TestServiceShutdown:

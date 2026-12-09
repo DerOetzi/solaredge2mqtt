@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from solaredge2mqtt.services.energy.settings import (
     EnergySettings,
+    PriceMQTTSettings,
     PriceScheduleEntry,
     PriceSettings,
 )
@@ -199,6 +200,35 @@ class TestPriceSettingsSchedule:
 
         assert settings.schedule[0].name == "Summer peak"
         assert settings.schedule[0].consumption == pytest.approx(0.62)
+
+
+class TestPriceMQTTSettings:
+    def test_defaults(self):
+        settings = PriceSettings()
+
+        assert settings.mqtt.enable is False
+        assert settings.mqtt.max_age == 60
+        assert settings.mqtt.max_age_seconds == 3600
+
+    def test_enabled_mqtt_configures_both_directions(self):
+        settings = PriceSettings(currency="EUR", mqtt=PriceMQTTSettings(enable=True))
+
+        assert settings.is_consumption_configured
+        assert settings.is_delivery_configured
+
+    def test_enabled_mqtt_needs_a_currency(self):
+        settings = PriceSettings(mqtt=PriceMQTTSettings(enable=True))
+
+        assert not settings.is_configured
+
+    @pytest.mark.parametrize("max_age", [10, 16, 50])
+    def test_max_age_off_the_quarter_hour_is_rejected(self, max_age):
+        with pytest.raises(ValidationError):
+            PriceMQTTSettings(enable=True, max_age=max_age)
+
+    @pytest.mark.parametrize("max_age", [15, 30, 1440])
+    def test_max_age_on_the_quarter_hour_is_accepted(self, max_age):
+        assert PriceMQTTSettings(enable=True, max_age=max_age).max_age == max_age
 
 
 class TestEnergySettings:

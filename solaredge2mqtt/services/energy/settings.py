@@ -73,11 +73,21 @@ class PriceScheduleEntry(BaseModel):
         return self.end_minute <= self.start_minute
 
 
+class PriceMQTTSettings(BaseModel):
+    enable: bool = Field(default=False)
+    max_age: int = Field(default=60, ge=SLOT_MINUTES, multiple_of=SLOT_MINUTES)
+
+    @property
+    def max_age_seconds(self) -> int:
+        return self.max_age * 60
+
+
 class PriceSettings(BaseModel):
     consumption: float | None = Field(default=None)
     delivery: float | None = Field(default=None)
     currency: str | None = Field(default=None)
     schedule: list[PriceScheduleEntry] = Field(default_factory=list)
+    mqtt: PriceMQTTSettings = Field(default_factory=PriceMQTTSettings)
 
     @property
     def is_configured(self) -> bool:
@@ -87,6 +97,7 @@ class PriceSettings(BaseModel):
     def is_consumption_configured(self) -> bool:
         return self.currency is not None and (
             self.consumption is not None
+            or self.mqtt.enable
             or any(entry.consumption is not None for entry in self.schedule)
         )
 
@@ -94,6 +105,7 @@ class PriceSettings(BaseModel):
     def is_delivery_configured(self) -> bool:
         return self.currency is not None and (
             self.delivery is not None
+            or self.mqtt.enable
             or any(entry.delivery is not None for entry in self.schedule)
         )
 

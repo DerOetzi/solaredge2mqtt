@@ -10,6 +10,7 @@ from solaredge2mqtt.core.storage.queries import (
     AGGREGATE_ENERGY,
     AGGREGATE_MINMAXMEAN_BATTERY,
     AGGREGATE_MINMAXMEAN_POWERFLOW,
+    RECEIVED_PRICES,
 )
 
 if TYPE_CHECKING:
@@ -97,13 +98,27 @@ async def aggregate(
     energy_rows = await storage.fetch_all(AGGREGATE_ENERGY, {"start": start})
     logger.debug(f"Aggregating {len(energy_rows)} energy buckets")
 
+    prices = await _prices(storage, start)
     for (field, unit, bucket), slots in _group_slots(energy_rows).items():
-        _collect_energy(collector, storage.prices, field, unit, bucket, slots)
+        _collect_energy(collector, prices, field, unit, bucket, slots)
 
     points = collector.points
     await storage.write_points(points)
 
     return points
+
+
+async def _prices(storage: StorageService, start: int) -> PriceResolver:
+    if not storage.prices.receives_mqtt:
+        return storage.prices
+
+    since = start - storage.prices.settings.mqtt.max_age_seconds
+    rows = await storage.fetch_all(RECEIVED_PRICES, {"start": since})
+    logger.debug(f"Using {len(rows)} received prices")
+
+    return storage.prices.with_received(
+        (str(row["field"]), int(row["ts"]), float(row["value"])) for row in rows
+    )
 
 
 def _group_slots(

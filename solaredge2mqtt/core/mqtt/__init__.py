@@ -13,7 +13,6 @@ from solaredge2mqtt.core.mqtt.events import (
     MQTTReceivedEvent,
     MQTTSubscribeEvent,
 )
-from solaredge2mqtt.core.mqtt.models import MAX_MQTT_PAYLOAD_SIZE
 from solaredge2mqtt.core.mqtt.settings import MQTTSettings
 
 
@@ -89,10 +88,11 @@ class MQTTClient(Client):
         if self._subscribed_topics:
             async for message in self.messages:
                 topic = str(message.topic)
-                if self._resolve_subscription(topic) is None:
+                event = self._resolve_subscription(topic)
+                if event is None:
                     logger.warning(f"Received message on unsubscribed topic: {topic}")
                     continue
-                if len(message.payload) > MAX_MQTT_PAYLOAD_SIZE:
+                if len(message.payload) > event.MAX_PAYLOAD_SIZE:
                     logger.warning(
                         f"Payload too large on topic: {topic} "
                         f"({len(message.payload)} bytes)"

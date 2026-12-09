@@ -28,6 +28,10 @@ class SampleInputModel(BaseInputField):
 class SampleInputEvent(MQTTReceivedEvent[SampleInputModel]): ...  # pragma: no cover
 
 
+class LargeInputEvent(MQTTReceivedEvent[SampleInputModel]):
+    MAX_PAYLOAD_SIZE = 4096
+
+
 class SampleSubscribeEvent(
     MQTTSubscribeEvent[SampleInputEvent]
 ): ...  # pragma: no cover
@@ -493,6 +497,39 @@ class TestMQTTClientListen:
             await client.listen()
 
         assert client._received_message_queue.empty()
+
+    @pytest.mark.asyncio
+    async def test_listen_uses_the_payload_limit_of_the_event(
+        self, mqtt_settings, event_bus, mock_aiomqtt_client
+    ):
+        """An event can allow payloads above the default limit."""
+        client = MQTTClient(mqtt_settings)
+        client._subscribed_topics = {
+            "test/large": LargeInputEvent,
+            "test/topic": SampleInputEvent,
+        }
+
+        large = MagicMock()
+        large.topic = "test/large"
+        large.payload = b"x" * 2048
+        default = MagicMock()
+        default.topic = "test/topic"
+        default.payload = b"x" * 2048
+
+        async def message_stream():
+            yield large
+            yield default
+
+        with patch.object(
+            MQTTClient,
+            "messages",
+            new_callable=PropertyMock,
+            return_value=message_stream(),
+        ):
+            await client.listen()
+
+        assert client._received_message_queue.qsize() == 1
+        assert client._received_message_queue.get_nowait() is large
 
     @pytest.mark.asyncio
     async def test_listen_drops_message_when_queue_full(

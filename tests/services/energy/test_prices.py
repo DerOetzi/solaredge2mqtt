@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from solaredge2mqtt.services.energy.prices import PriceResolver
 from solaredge2mqtt.services.energy.settings import (
+    PriceMQTTSettings,
     PriceScheduleEntry,
     PriceSettings,
 )
@@ -162,3 +164,93 @@ class TestPriceSchedule:
         assert [prices.consumption_at(slot) for slot in slots] == pytest.approx(
             [0.20] * 8
         )
+
+
+def mqtt_resolver(
+    received: list[tuple[str, int, float]],
+    consumption: float | None = 0.30,
+    max_age: int = 60,
+    schedule: list[PriceScheduleEntry] | None = None,
+) -> PriceResolver:
+    settings = PriceSettings(
+        consumption=consumption,
+        delivery=0.08,
+        currency="EUR",
+        schedule=schedule or [],
+        mqtt=PriceMQTTSettings(enable=True, max_age=max_age),
+    )
+    return PriceResolver(settings, tz=BERLIN).with_received(received)
+
+
+@pytest.fixture
+def mock_logger(monkeypatch):
+    logger = MagicMock()
+    monkeypatch.setattr("solaredge2mqtt.services.energy.prices.logger", logger)
+    return logger
+
+
+class TestReceivedPrices:
+    def test_receives_mqtt_follows_the_settings(self):
+        assert mqtt_resolver([]).receives_mqtt
+        assert not PriceResolver(PriceSettings()).receives_mqtt
+
+    def test_received_price_wins_over_schedule_and_flat_price(self):
+        prices = mqtt_resolver(
+            [("consumption", at(2026, 12, 9, 13, 0), 0.42)],
+            schedule=[PriceScheduleEntry(consumption=0.50)],
+        )
+
+        assert prices.consumption_at(at(2026, 12, 9, 13, 15)) == pytest.approx(0.42)
+
+    def test_latest_price_before_the_slot_applies(self):
+        prices = mqtt_resolver(
+            [
+                ("consumption", at(2026, 12, 9, 14, 0), 0.25),
+                ("consumption", at(2026, 12, 9, 13, 0), 0.42),
+            ]
+        )
+
+        assert prices.consumption_at(at(2026, 12, 9, 13, 45)) == pytest.approx(0.42)
+        assert prices.consumption_at(at(2026, 12, 9, 14, 0)) == pytest.approx(0.25)
+
+    def test_slot_before_the_first_received_price_falls_back(self):
+        prices = mqtt_resolver([("consumption", at(2026, 12, 9, 13, 0), 0.42)])
+
+        assert prices.consumption_at(at(2026, 12, 9, 12, 45)) == pytest.approx(0.30)
+
+    def test_each_direction_uses_its_own_prices(self):
+        prices = mqtt_resolver([("consumption", at(2026, 12, 9, 13, 0), 0.42)])
+
+        assert prices.delivery_at(at(2026, 12, 9, 13, 0)) == pytest.approx(0.08)
+
+    def test_negative_prices_are_used(self):
+        prices = mqtt_resolver([("delivery", at(2026, 12, 9, 13, 0), -0.05)])
+
+        assert prices.delivery_at(at(2026, 12, 9, 13, 0)) == pytest.approx(-0.05)
+
+    def test_stale_price_falls_back_and_warns_once(self, mock_logger):
+        prices = mqtt_resolver(
+            [("consumption", at(2026, 12, 9, 13, 0), 0.42)], max_age=30
+        )
+
+        assert prices.consumption_at(at(2026, 12, 9, 13, 15)) == pytest.approx(0.42)
+        assert prices.consumption_at(at(2026, 12, 9, 13, 30)) == pytest.approx(0.30)
+        assert prices.consumption_at(at(2026, 12, 9, 13, 45)) == pytest.approx(0.30)
+
+        mock_logger.warning.assert_called_once()
+
+    def test_stale_price_falls_back_to_the_schedule(self):
+        prices = mqtt_resolver(
+            [("consumption", at(2026, 12, 9, 13, 0), 0.42)],
+            max_age=15,
+            schedule=[PriceScheduleEntry(start="13:00", end="14:00", consumption=0.5)],
+        )
+
+        assert prices.consumption_at(at(2026, 12, 9, 13, 15)) == pytest.approx(0.50)
+
+    def test_without_received_prices_the_resolver_is_unchanged(self):
+        prices = PriceResolver(
+            PriceSettings(consumption=0.30, currency="EUR"), tz=BERLIN
+        )
+
+        assert prices.consumption_at(at(2026, 12, 9, 13, 0)) == pytest.approx(0.30)
