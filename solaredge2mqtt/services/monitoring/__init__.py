@@ -375,11 +375,11 @@ class MonitoringSite(HTTPClientAsync):
 
     def _parse_strings(
         self,
-        inverter,
+        inverter: LogicalInverter,
         inverter_node: dict,
         strings_energy: dict,
         optimizers_energy: dict,
-    ):
+    ) -> None:
         for string_node in self._folder_children(inverter_node, "STRING"):
             if string_node.get("type") != "STRING":
                 continue
@@ -389,11 +389,17 @@ class MonitoringSite(HTTPClientAsync):
 
             string = LogicalString.model_validate({"info": info, "energy": energy})
 
-            self._parse_panels(string, string_node, optimizers_energy)
+            self._parse_panels(inverter.info, string, string_node, optimizers_energy)
 
             inverter.strings.append(string)
 
-    def _parse_panels(self, string, string_node: dict, optimizers_energy: dict):
+    def _parse_panels(
+        self,
+        inverter_info: LogicalInfo,
+        string: LogicalString,
+        string_node: dict,
+        optimizers_energy: dict,
+    ) -> None:
         for optimizer_node in self._folder_children(string_node, "OPTIMIZER"):
             if optimizer_node.get("type") != "OPTIMIZER":
                 continue
@@ -401,7 +407,14 @@ class MonitoringSite(HTTPClientAsync):
             info = LogicalInfo.map(optimizer_node)
             energy = optimizers_energy.get(optimizer_node.get("serial"))
 
-            panel = LogicalModule.model_validate({"info": info, "energy": energy})
+            panel = LogicalModule.model_validate(
+                {
+                    "info": info,
+                    "inverter": inverter_info,
+                    "string": string.info,
+                    "energy": energy,
+                }
+            )
 
             string.modules.append(panel)
 
