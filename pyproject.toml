@@ -56,7 +56,7 @@ dev = [
     "pyarrow==26.0.1",
 ]
 forecast = [
-    "pvlearn==0.8.0",
+    "pvlearn==0.8.1",
 ]
 docs = [
     "mkdocs==1.6.1",
