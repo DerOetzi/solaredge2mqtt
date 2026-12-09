@@ -93,6 +93,10 @@ Project-specific constraints:
   added to the `nav` block of `mkdocs.yml`, otherwise `mkdocs build --strict` fails.
 - `README.md` is the PyPI project page. Keep it a landing page and link into the site with
   absolute URLs, never relative paths.
+- Dependencies: declare only packages solaredge2mqtt imports itself. Pin them exactly, except
+  those pvlearn also pins (`pydantic`, `pandas`): declare those as a range, because pvlearn's
+  exact pins decide model compatibility and an exact pin here would force every pvlearn release
+  into a lockstep upgrade. Exact versions for the image come from `uv.lock`.
 
 ### Project Patterns
 
