@@ -4,6 +4,8 @@ _EXCLUDED_POWER_FIELDS_SQL = ", ".join(f"'{field}'" for field in EXCLUDED_POWER_
 
 PRICE_SLOT_SECONDS = 900
 
+PRICE_MEASUREMENT = "price_raw"
+
 AGGREGATE_MINMAXMEAN_POWERFLOW = f"""
 SELECT s.field AS field,
        t.tag_value AS unit,
@@ -73,6 +75,16 @@ FROM paired
 WHERE next_ts IS NOT NULL
 GROUP BY field, unit, bucket, slot
 ORDER BY field, unit, bucket, slot
+"""
+
+RECEIVED_PRICES = f"""
+SELECT s.field AS field,
+       p.ts AS ts,
+       p.value AS value
+FROM point AS p
+JOIN series AS s ON s.series_id = p.series_id
+WHERE s.measurement = '{PRICE_MEASUREMENT}'
+  AND p.ts >= :start
 """
 
 PRODUCTION_LAST_HOUR = """

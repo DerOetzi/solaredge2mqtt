@@ -6,9 +6,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from solaredge2mqtt.core.storage.aggregation import aggregate
-from solaredge2mqtt.core.storage.queries import EXCLUDED_POWER_FIELDS
+from solaredge2mqtt.core.storage.queries import (
+    EXCLUDED_POWER_FIELDS,
+    PRICE_MEASUREMENT,
+)
 from solaredge2mqtt.services.energy.prices import PriceResolver
 from solaredge2mqtt.services.energy.settings import (
+    PriceMQTTSettings,
     PriceScheduleEntry,
     PriceSettings,
 )
@@ -321,6 +325,7 @@ class SteppedPrices:
         self.before = before
         self.after = after
         self.is_configured = True
+        self.receives_mqtt = False
 
     def consumption_at(self, timestamp):
         return self.before if timestamp < self.switch else self.after
@@ -416,3 +421,59 @@ class TestPricePerSlot:
         second = await read(storage, "energy", "money_consumed", "unit=cumulated")
 
         assert first == second
+
+
+def mqtt_prices(max_age=60):
+    return PriceResolver(
+        PriceSettings(
+            consumption=0.30,
+            currency="EUR",
+            mqtt=PriceMQTTSettings(enable=True, max_age=max_age),
+        )
+    )
+
+
+class TestReceivedPrices:
+    @pytest.mark.asyncio
+    async def test_received_prices_split_the_money(self, storage, seed):
+        storage.prices = mqtt_prices()
+        await seed(
+            PRICE_MEASUREMENT,
+            "consumption",
+            {},
+            [
+                (HOUR - timedelta(minutes=15), 0.20),
+                (HOUR + timedelta(minutes=30), 0.40),
+            ],
+        )
+        await seed_constant_hour(seed, field="grid_consumption")
+
+        await aggregate(storage, now=NOW)
+
+        consumed = await read(storage, "energy", "money_consumed", "unit=cumulated")
+
+        assert consumed[0][1] == pytest.approx(1.8 * 0.20 + 1.795 * 0.40)
+
+    @pytest.mark.asyncio
+    async def test_stale_received_price_falls_back(self, storage, seed):
+        storage.prices = mqtt_prices(max_age=15)
+        await seed(PRICE_MEASUREMENT, "consumption", {}, [(HOUR, 0.40)])
+        await seed_constant_hour(seed, field="grid_consumption")
+
+        await aggregate(storage, now=NOW)
+
+        consumed = await read(storage, "energy", "money_consumed", "unit=cumulated")
+
+        assert consumed[0][1] == pytest.approx(0.9 * 0.40 + 2.695 * 0.30)
+
+    @pytest.mark.asyncio
+    async def test_received_prices_are_ignored_when_disabled(self, storage, seed):
+        storage.prices = PriceResolver(PriceSettings(consumption=0.30, currency="EUR"))
+        await seed(PRICE_MEASUREMENT, "consumption", {}, [(HOUR, 0.40)])
+        await seed_constant_hour(seed, field="grid_consumption")
+
+        await aggregate(storage, now=NOW)
+
+        consumed = await read(storage, "energy", "money_consumed", "unit=cumulated")
+
+        assert consumed[0][1] == pytest.approx(3.595 * 0.30)

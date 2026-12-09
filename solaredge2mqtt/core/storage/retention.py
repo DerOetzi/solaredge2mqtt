@@ -5,12 +5,15 @@ from typing import TYPE_CHECKING
 
 from solaredge2mqtt.core.logging import logger
 from solaredge2mqtt.core.storage.periods import add_months, hour_start, month_start
-from solaredge2mqtt.core.storage.queries import DELETE_POINTS_BEFORE
+from solaredge2mqtt.core.storage.queries import (
+    DELETE_POINTS_BEFORE,
+    PRICE_MEASUREMENT,
+)
 
 if TYPE_CHECKING:
     from solaredge2mqtt.core.storage import StorageService
 
-RAW_MEASUREMENTS = ("powerflow_raw", "battery_raw")
+RAW_MEASUREMENTS = ("powerflow_raw", "battery_raw", PRICE_MEASUREMENT)
 
 LAST_RETENTION_RUN_KEY = "last_retention_run"
 

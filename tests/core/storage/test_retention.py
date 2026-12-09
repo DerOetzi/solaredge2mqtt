@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from solaredge2mqtt.core.storage.queries import PRICE_MEASUREMENT
 from solaredge2mqtt.core.storage.retention import (
     LAST_RETENTION_RUN_KEY,
     apply_raw_retention,
@@ -40,6 +41,21 @@ class TestRawRetention:
         await seed("battery_raw", "state_of_charge", {}, [(recent, 50.0)])
 
         assert await apply_raw_retention(storage, now=NOW) == 0
+        assert await count_points(storage) == 1
+
+    @pytest.mark.asyncio
+    async def test_removes_old_received_prices_and_keeps_future_ones(
+        self, storage, seed
+    ):
+        """Received prices are raw data, day ahead prices stay until used."""
+        await seed(
+            PRICE_MEASUREMENT,
+            "consumption",
+            {},
+            [(NOW - timedelta(hours=30), 0.30), (NOW + timedelta(hours=12), 0.25)],
+        )
+
+        assert await apply_raw_retention(storage, now=NOW) == 1
         assert await count_points(storage) == 1
 
     @pytest.mark.asyncio

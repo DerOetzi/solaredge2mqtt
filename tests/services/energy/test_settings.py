@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from solaredge2mqtt.services.energy.settings import (
     EnergySettings,
+    PriceMQTTSettings,
     PriceScheduleEntry,
     PriceSettings,
 )
@@ -199,6 +200,30 @@ class TestPriceSettingsSchedule:
 
         assert settings.schedule[0].name == "Summer peak"
         assert settings.schedule[0].consumption == pytest.approx(0.62)
+
+
+class TestPriceMQTTSettings:
+    def test_defaults(self):
+        settings = PriceSettings()
+
+        assert settings.mqtt.enable is False
+        assert settings.mqtt.max_age == 60
+        assert settings.mqtt.max_age_seconds == 3600
+
+    def test_enabled_mqtt_configures_both_directions(self):
+        settings = PriceSettings(currency="EUR", mqtt=PriceMQTTSettings(enable=True))
+
+        assert settings.is_consumption_configured
+        assert settings.is_delivery_configured
+
+    def test_enabled_mqtt_needs_a_currency(self):
+        settings = PriceSettings(mqtt=PriceMQTTSettings(enable=True))
+
+        assert not settings.is_configured
+
+    def test_max_age_below_one_slot_is_rejected(self):
+        with pytest.raises(ValidationError):
+            PriceSettings(mqtt=PriceMQTTSettings(enable=True, max_age=10))
 
 
 class TestEnergySettings:

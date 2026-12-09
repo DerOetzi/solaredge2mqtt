@@ -21,6 +21,7 @@ from solaredge2mqtt.core.storage import StorageService
 from solaredge2mqtt.core.timer import Timer
 from solaredge2mqtt.services.energy import EnergyService
 from solaredge2mqtt.services.energy.prices import PriceResolver
+from solaredge2mqtt.services.energy.receiver import PriceReceiver
 from solaredge2mqtt.services.forecast import FORECAST_AVAILABLE, ForecastService
 from solaredge2mqtt.services.homeassistant.service import (
     HomeAssistantDiscovery,
@@ -77,6 +78,12 @@ class Service:
                 "Prices are configured but storage is not enabled. "
                 "Money values will not be calculated."
             )
+
+        self.price_receiver: PriceReceiver | None = (
+            PriceReceiver(self.storage)
+            if self.storage and self.settings.prices.mqtt.enable
+            else None
+        )
 
         self.energy: EnergyService | None = (
             EnergyService(self.settings.energy, self.storage) if self.storage else None
@@ -174,6 +181,9 @@ class Service:
 
                     if self.monitoring:
                         await self.monitoring.async_init()
+
+                    if self.price_receiver:
+                        await self.price_receiver.async_init()
 
                     self._start_mqtt_listener()
                     self.schedule_loop(1, self.timer.loop)

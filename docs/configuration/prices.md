@@ -93,3 +93,98 @@ recalculates the last two hours. Older hours keep the prices they were calculate
 
 Holidays are not modelled yet. A tariff that treats them like a Sunday prices them as a
 weekday.
+
+## Dynamic prices via MQTT
+
+A dynamic tariff changes its price every hour or every quarter hour. SolarEdge2MQTT does not
+talk to any price provider itself. Your home automation, which usually already knows the
+price, publishes it to the service instead:
+
+```yaml
+prices:
+  consumption: 0.30  # Used whenever no received price applies
+  delivery: 0.08
+  currency: EUR
+  mqtt:
+    enable: true
+    max_age: 60      # Minutes a received price stays valid
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mqtt.enable` | `false` | Subscribe to the price topic |
+| `mqtt.max_age` | `60` | Minutes a received price stays valid, at least `15` |
+
+With `mqtt.enable` the service subscribes to:
+
+```
+{topic_prefix}/prices/set
+```
+
+The payload is either a single price that applies from now on:
+
+```json
+{"consumption": 0.3124, "delivery": 0.0712}
+```
+
+or a list, for example the day ahead prices, each entry with its own `start`:
+
+```json
+[
+  {"start": "2026-12-10T00:00:00+01:00", "consumption": 0.2810},
+  {"start": "2026-12-10T01:00:00+01:00", "consumption": 0.2745}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `start` | When the price begins, ISO 8601. Without an offset it is local time. Without `start` the price begins now |
+| `consumption` | Price per kWh drawn from the grid |
+| `delivery` | Price per kWh delivered to the grid |
+
+Each entry needs at least one of the two prices. A price can be negative. A list takes up to
+400 entries and 32 KiB.
+
+How a received price is used:
+
+- `start` is rounded down to the quarter hour. A price holds until the next received price of
+  the same direction begins, at most for `max_age` minutes.
+- A received price wins over the [schedule](#time-of-use-tariffs) and the flat price. Without a
+  valid received price, the schedule and then the flat price apply, so keep them as the
+  fallback.
+- A price that is older than `max_age` is ignored and a warning is logged. Publish at least as
+  often as `max_age`, or publish the whole day ahead as a list.
+- Received prices are kept in the [storage](storage.md) and survive a restart. They expire with
+  the raw samples after `retention_raw` hours, future prices are kept until they are used.
+- `currency` is still required, and `mqtt.enable` counts as a configured price for both
+  directions. A direction you never publish keeps its schedule or flat price, or zero.
+
+The money of an hour is recalculated during the following two hours. A price published late,
+or a corrected price, still counts when it arrives within that time.
+
+### Home Assistant example
+
+An automation that publishes the current price of a price sensor whenever it changes, and
+every 15 minutes so it never runs stale:
+
+```yaml
+alias: Send electricity price to SolarEdge2MQTT
+triggers:
+  - trigger: state
+    entity_id: sensor.electricity_price
+  - trigger: time_pattern
+    minutes: "/15"
+conditions:
+  - condition: template
+    value_template: "{{ states('sensor.electricity_price') | is_number }}"
+actions:
+  - action: mqtt.publish
+    data:
+      topic: solaredge/prices/set
+      payload: >-
+        {"consumption": {{ states('sensor.electricity_price') | float }}}
+```
+
+Replace `sensor.electricity_price` with the sensor of your provider integration, and
+`solaredge` with your `topic_prefix`. The sensor has to report the price per kWh in the
+configured currency, not per MWh or in cents.

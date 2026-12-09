@@ -1,9 +1,10 @@
-from typing import Generic, TypeVar, get_args, get_origin
+from typing import ClassVar, Generic, TypeVar, get_args, get_origin
 
 from pydantic import BaseModel
 
 from solaredge2mqtt.core.events.events import BaseEvent
 from solaredge2mqtt.core.models import TBaseInputField
+from solaredge2mqtt.core.mqtt.models import MAX_MQTT_PAYLOAD_SIZE
 
 
 class MQTTPublishEvent(BaseEvent):
@@ -57,6 +58,7 @@ class MQTTPublishEvent(BaseEvent):
 
 
 class MQTTReceivedEvent(Generic[TBaseInputField], BaseEvent):
+    MAX_PAYLOAD_SIZE: ClassVar[int] = MAX_MQTT_PAYLOAD_SIZE
     _model_type: type[TBaseInputField]
 
     def __init_subclass__(cls, **kwargs):
