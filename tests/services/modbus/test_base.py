@@ -25,11 +25,6 @@ class TestModbusUnitRole:
         assert str(ModbusUnitRole.FOLLOWER) == "follower"
         assert ModbusUnitRole.FOLLOWER.role == "follower"
 
-    def test_unit_role_cumulated(self):
-        """Test CUMULATED role."""
-        assert str(ModbusUnitRole.CUMULATED) == "cumulated"
-        assert ModbusUnitRole.CUMULATED.role == "cumulated"
-
 
 class TestModbusUnitInfo:
     """Tests for ModbusUnitInfo class."""

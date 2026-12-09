@@ -111,3 +111,43 @@ modbus:
 
 A follower without `port` uses the leader's port. A follower without `host` reuses the leader's
 host and its connection.
+
+### The plant power flow
+
+With followers configured, every inverter publishes its own power flow under
+`powerflow/leader`, `powerflow/follower0` and so on. The whole installation is published under
+`powerflow` and `energy/<period>`, the same topics a single inverter uses. It describes the
+installation as if it were one inverter, so automations and dashboards work the same with one
+inverter or several.
+
+The plant values add up the readings of all units in the same loop:
+
+- `inverter.power` is the sum of the AC power of all inverters. Power that one inverter
+  feeds out and another one draws in, for example a leader charging its battery from a
+  follower's PV, stays inside the plant and does not appear as production.
+- `pv_production` is the sum of the PV power of all inverters on the DC side, including
+  the part that goes straight into a battery.
+- `grid`, `battery` and `consumer` are calculated from these sums, as for a single
+  inverter.
+
+PV power appears at two points, and the AC output of the inverter splits into two shares:
+
+| Field | Home Assistant name | Meaning |
+|-------|---------------------|---------|
+| `pv_production` | PV production | PV power generated on the DC side, including the share that charges a battery |
+| `inverter.production` | Inverter Production | AC output of the inverter |
+| `inverter.pv_ac_output` | Inverter PV AC output | Share of the AC output that comes from PV |
+| `inverter.battery_ac_output` | Inverter Battery AC output | Share of the AC output that comes from the battery |
+
+`inverter.production` is always `inverter.pv_ac_output` plus `inverter.battery_ac_output`.
+
+Example: the follower delivers 1069 W AC while the leader draws 594 W AC to charge its
+battery with 2123 W. The plant reports 1069 − 594 = 475 W AC output, not 1069 W, because
+the 594 W never leave the installation. The PV energy behind them shows up in
+`pv_production` and in the battery charge instead.
+
+!!! note
+    In the per-unit power flows of a cascaded setup, `grid` and `consumer` only see the
+    unit's own meters and inverter. The leader does not know what a follower feeds in, and a
+    follower without a meter reports no grid power at all. Use the plant power flow for
+    house consumption and grid values.

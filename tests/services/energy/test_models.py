@@ -169,15 +169,15 @@ class TestInverterEnergy:
             production=100.0,
             consumption=10.0,
             dc_power=5000.0,
-            pv_production=80.0,
-            battery_production=20.0,
+            pv_ac_output=80.0,
+            battery_ac_output=20.0,
         )
 
         assert inverter.production == pytest.approx(100.0)
         assert inverter.consumption == pytest.approx(10.0)
         assert inverter.dc_power == pytest.approx(5000.0)
-        assert inverter.pv_production == pytest.approx(80.0)
-        assert inverter.battery_production == pytest.approx(20.0)
+        assert inverter.pv_ac_output == pytest.approx(80.0)
+        assert inverter.battery_ac_output == pytest.approx(20.0)
 
 
 class TestGridEnergy:
@@ -241,8 +241,8 @@ def make_historic_energy_data() -> dict:
         "inverter_production": 100.0,
         "inverter_consumption": 10.0,
         "inverter_dc_power": 5000.0,
-        "inverter_pv_production": 80.0,
-        "inverter_battery_production": 20.0,
+        "inverter_pv_ac_output": 80.0,
+        "inverter_battery_ac_output": 20.0,
         "grid_delivery": 30.0,
         "grid_consumption": 10.0,
         "battery_charge": 15.0,

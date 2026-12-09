@@ -56,19 +56,19 @@ class TestInverterPowerflow:
 
         assert inverter.battery_factor == pytest.approx(0.0)
 
-    def test_inverter_powerflow_battery_production(self):
-        """Test battery_production calculation."""
+    def test_inverter_powerflow_battery_ac_output(self):
+        """Test battery_ac_output calculation."""
         inverter = InverterPowerflow(power=1000, dc_power=1200, battery_discharge=200)
 
         expected = int(round(1000 * (200 / 1200)))
-        assert inverter.battery_production == expected
+        assert inverter.battery_ac_output == expected
 
-    def test_inverter_powerflow_pv_production(self):
-        """Test pv_production calculation."""
+    def test_inverter_powerflow_pv_ac_output(self):
+        """Test pv_ac_output calculation."""
         inverter = InverterPowerflow(power=1000, dc_power=1200, battery_discharge=200)
 
-        expected = inverter.production - inverter.battery_production
-        assert inverter.pv_production == expected
+        expected = inverter.production - inverter.battery_ac_output
+        assert inverter.pv_ac_output == expected
 
     def test_inverter_powerflow_is_valid_true(self):
         """Test is_valid returns True for valid values."""

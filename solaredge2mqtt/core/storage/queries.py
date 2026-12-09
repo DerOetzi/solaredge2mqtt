@@ -84,7 +84,7 @@ WITH src AS (
         ON t.series_id = s.series_id AND t.tag_key = 'unit'
     WHERE s.measurement = 'powerflow_raw'
       AND s.field = 'pv_production'
-      AND (t.tag_value IS NULL OR t.tag_value = 'cumulated')
+      AND t.tag_value IS NULL
       AND p.ts >= :start
       AND p.ts < :stop
 ),

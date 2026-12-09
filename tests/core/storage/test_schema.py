@@ -12,6 +12,7 @@ from solaredge2mqtt.core.storage.connection import (
 )
 from solaredge2mqtt.core.storage.schema import (
     CREATE_SCHEMA_VERSION,
+    MIGRATIONS,
     SCHEMA_VERSION,
     migrate,
     read_schema_version,
@@ -107,6 +108,138 @@ class TestSchemaMigration:
                 await migrate(connection)
         finally:
             await connection.close()
+
+
+async def open_version_one(path):
+    connection = await open_write_connection(path)
+    for statement in MIGRATIONS[1]:
+        await connection.execute(statement)
+    await connection.execute(
+        "INSERT INTO schema_version (version, applied_at) VALUES (1, 0)"
+    )
+    return connection
+
+
+async def add_series(connection, measurement, field, tags, points):
+    cursor = await connection.execute(
+        "INSERT INTO series (measurement, field, tags) VALUES (?, ?, ?)",
+        (measurement, field, tags),
+    )
+    series_id = cursor.lastrowid
+    for tag in filter(None, tags.split(",")):
+        key, _, value = tag.partition("=")
+        await connection.execute(
+            "INSERT INTO series_tag (series_id, tag_key, tag_value) VALUES (?, ?, ?)",
+            (series_id, key, value),
+        )
+    await connection.executemany(
+        "INSERT INTO point (series_id, ts, value) VALUES (?, ?, ?)",
+        [(series_id, ts, value) for ts, value in points],
+    )
+
+
+async def fetch(connection, query):
+    async with connection.execute(query) as cursor:
+        return [tuple(row) for row in await cursor.fetchall()]
+
+
+class TestMigrationToVersionTwo:
+    """Tests for the migration to the inverter AC output fields and plant total."""
+
+    @pytest.mark.asyncio
+    async def test_renames_the_inverter_ac_output_fields(self, tmp_path):
+        """History of the old fields stays readable under the new names."""
+        connection = await open_version_one(tmp_path / "v1.db")
+        try:
+            await add_series(
+                connection, "powerflow_raw", "inverter_pv_production", "", [(0, 1.0)]
+            )
+            await add_series(
+                connection, "energy", "inverter_pv_production", "unit=leader", []
+            )
+            await add_series(
+                connection, "energy", "inverter_battery_production", "", []
+            )
+            await connection.commit()
+
+            await migrate(connection)
+
+            rows = await fetch(connection, "SELECT field, tags FROM series")
+        finally:
+            await connection.close()
+
+        assert sorted(rows) == [
+            ("inverter_battery_ac_output", ""),
+            ("inverter_pv_ac_output", ""),
+            ("inverter_pv_ac_output", "unit=leader"),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_drops_the_cumulated_unit(self, tmp_path):
+        """The plant total moves to the untagged series a single inverter writes."""
+        connection = await open_version_one(tmp_path / "v1.db")
+        try:
+            await add_series(
+                connection, "energy", "pv_production", "unit=cumulated", [(0, 1.0)]
+            )
+            await add_series(
+                connection,
+                "powerflow",
+                "pv_production",
+                "agg_type=mean,unit=cumulated",
+                [(0, 2.0)],
+            )
+            await add_series(
+                connection, "energy", "pv_production", "unit=leader", [(0, 3.0)]
+            )
+            await connection.commit()
+
+            await migrate(connection)
+
+            series = await fetch(
+                connection, "SELECT measurement, tags FROM series ORDER BY series_id"
+            )
+            tags = await fetch(
+                connection, "SELECT tag_key, tag_value FROM series_tag ORDER BY 1, 2"
+            )
+        finally:
+            await connection.close()
+
+        assert series == [
+            ("energy", ""),
+            ("powerflow", "agg_type=mean"),
+            ("energy", "unit=leader"),
+        ]
+        assert tags == [("agg_type", "mean"), ("unit", "leader")]
+
+    @pytest.mark.asyncio
+    async def test_merges_cumulated_into_existing_untagged_history(self, tmp_path):
+        """A plant that started with one inverter keeps both parts of its history."""
+        connection = await open_version_one(tmp_path / "v1.db")
+        try:
+            await add_series(
+                connection, "energy", "pv_production", "", [(0, 1.0), (3600, 2.0)]
+            )
+            await add_series(
+                connection,
+                "energy",
+                "pv_production",
+                "unit=cumulated",
+                [(3600, 9.0), (7200, 3.0)],
+            )
+            await connection.commit()
+
+            await migrate(connection)
+
+            series = await fetch(connection, "SELECT field, tags FROM series")
+            points = await fetch(connection, "SELECT ts, value FROM point ORDER BY ts")
+            tags = await fetch(connection, "SELECT COUNT(*) FROM series_tag")
+        finally:
+            await connection.close()
+
+        assert series == [("pv_production", "")]
+        assert points == [(0, 1.0), (3600, 2.0), (7200, 3.0)]
+        assert tags == [(0,)]
 
 
 class TestIncrementalVacuum:

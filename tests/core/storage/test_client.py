@@ -390,7 +390,7 @@ class TestQueryProductionLastHour:
 
     @pytest.mark.asyncio
     async def test_ignores_other_units(self, storage, hour, seed):
-        """Only the cumulated series is a plant total, per unit values are not."""
+        """Only the untagged series is a plant total, per unit values are not."""
         previous = hour - timedelta(hours=1)
         samples = [
             (previous + timedelta(seconds=offset), 3600.0) for offset in (0, 1800)

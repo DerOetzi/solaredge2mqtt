@@ -356,8 +356,8 @@ class TestPowerflow:
 
         assert cumulated.pv_production == 1800  # 1200 + 600
         assert cumulated.inverter.power == 1500  # 1000 + 500
-        assert cumulated.unit is not None
-        assert cumulated.unit.role == ModbusUnitRole.CUMULATED
+        assert cumulated.unit is None
+        assert cumulated.mqtt_topic() == "powerflow"
 
     def test_powerflow_is_not_valid_with_last_first_call(self):
         """Test is_not_valid_with_last on first call."""
@@ -430,15 +430,15 @@ class TestPowerflow:
 class TestInverterPowerflowValidation:
     """Additional validation tests for InverterPowerflow."""
 
-    def test_inverter_battery_production_capped(self):
-        """Test battery_production is capped at production."""
+    def test_inverter_battery_ac_output_capped(self):
+        """Test battery_ac_output is capped at production."""
         # Scenario where battery_factor * production > production
         # This shouldn't happen in real data but tests the min() cap
         inverter = InverterPowerflow(power=100, dc_power=50, battery_discharge=100)
 
         # battery_factor = 100 / 50 = 2.0
-        # battery_production = round(100 * 2.0) = 200 -> capped at 100
-        assert inverter.battery_production <= inverter.production
+        # battery_ac_output = round(100 * 2.0) = 200 -> capped at 100
+        assert inverter.battery_ac_output <= inverter.production
 
     def test_inverter_is_valid_negative_consumption_branch(self):
         """Test is_valid branch when consumption is negative."""
@@ -462,8 +462,8 @@ class TestInverterPowerflowValidation:
         ):
             assert inverter.is_valid is False
 
-    def test_inverter_is_valid_negative_pv_production_branch(self):
-        """Test is_valid branch when pv_production is negative."""
+    def test_inverter_is_valid_negative_pv_ac_output_branch(self):
+        """Test is_valid branch when pv_ac_output is negative."""
         inverter = InverterPowerflow(power=10, dc_power=10, battery_discharge=0)
         with (
             patch.object(
@@ -480,15 +480,15 @@ class TestInverterPowerflowValidation:
             ),
             patch.object(
                 InverterPowerflow,
-                "pv_production",
+                "pv_ac_output",
                 new_callable=PropertyMock,
                 return_value=-1,
             ),
         ):
             assert inverter.is_valid is False
 
-    def test_inverter_is_valid_negative_battery_production_branch(self):
-        """Test is_valid branch when battery_production is negative."""
+    def test_inverter_is_valid_negative_battery_ac_output_branch(self):
+        """Test is_valid branch when battery_ac_output is negative."""
         inverter = InverterPowerflow(power=10, dc_power=10, battery_discharge=0)
         with (
             patch.object(
@@ -505,13 +505,13 @@ class TestInverterPowerflowValidation:
             ),
             patch.object(
                 InverterPowerflow,
-                "pv_production",
+                "pv_ac_output",
                 new_callable=PropertyMock,
                 return_value=0,
             ),
             patch.object(
                 InverterPowerflow,
-                "battery_production",
+                "battery_ac_output",
                 new_callable=PropertyMock,
                 return_value=-1,
             ),

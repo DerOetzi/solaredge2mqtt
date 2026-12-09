@@ -623,7 +623,7 @@ class TestPowerflowServicePublish:
             mock_powerflow1 = MagicMock()
             mock_powerflow1.mqtt_topic.return_value = "powerflow/leader"
             mock_powerflow2 = MagicMock()
-            mock_powerflow2.mqtt_topic.return_value = "powerflow/cumulated"
+            mock_powerflow2.mqtt_topic.return_value = "powerflow"
 
             await service.publish_powerflow(
                 {"leader": mock_powerflow1, "cumulated": mock_powerflow2}

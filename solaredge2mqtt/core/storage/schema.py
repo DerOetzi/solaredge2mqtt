@@ -7,7 +7,7 @@ import aiosqlite
 from solaredge2mqtt.core.exceptions import ConfigurationException
 from solaredge2mqtt.core.logging import logger
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 CREATE_SCHEMA_VERSION = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -60,6 +60,54 @@ CREATE TABLE IF NOT EXISTS point (
 ) WITHOUT ROWID
 """
 
+RENAME_INVERTER_PV_PRODUCTION = """
+UPDATE series SET field = 'inverter_pv_ac_output'
+WHERE field = 'inverter_pv_production'
+"""
+
+RENAME_INVERTER_BATTERY_PRODUCTION = """
+UPDATE series SET field = 'inverter_battery_ac_output'
+WHERE field = 'inverter_battery_production'
+"""
+
+_IS_CUMULATED = "(',' || {series}.tags || ',') LIKE '%,unit=cumulated,%'"
+
+_UNTAGGED = "TRIM(REPLACE(',' || {series}.tags || ',', ',unit=cumulated,', ','), ',')"
+
+MERGE_CUMULATED_POINTS = f"""
+INSERT INTO point (series_id, ts, value)
+SELECT target.series_id, p.ts, p.value
+FROM series AS source
+JOIN series AS target
+    ON target.measurement = source.measurement
+    AND target.field = source.field
+    AND target.tags = {_UNTAGGED.format(series="source")}
+JOIN point AS p ON p.series_id = source.series_id
+WHERE {_IS_CUMULATED.format(series="source")}
+ON CONFLICT (series_id, ts) DO NOTHING
+"""
+
+DELETE_MERGED_CUMULATED_SERIES = f"""
+DELETE FROM series
+WHERE {_IS_CUMULATED.format(series="series")}
+  AND EXISTS (
+      SELECT 1 FROM series AS target
+      WHERE target.measurement = series.measurement
+        AND target.field = series.field
+        AND target.tags = {_UNTAGGED.format(series="series")}
+  )
+"""
+
+UNTAG_CUMULATED_SERIES = f"""
+UPDATE series
+SET tags = {_UNTAGGED.format(series="series")}
+WHERE {_IS_CUMULATED.format(series="series")}
+"""
+
+DELETE_CUMULATED_TAGS = """
+DELETE FROM series_tag WHERE tag_key = 'unit' AND tag_value = 'cumulated'
+"""
+
 MIGRATIONS: dict[int, tuple[str, ...]] = {
     1: (
         CREATE_SCHEMA_VERSION,
@@ -69,7 +117,15 @@ MIGRATIONS: dict[int, tuple[str, ...]] = {
         CREATE_SERIES_TAG,
         CREATE_SERIES_TAG_INDEX,
         CREATE_POINT,
-    )
+    ),
+    2: (
+        RENAME_INVERTER_PV_PRODUCTION,
+        RENAME_INVERTER_BATTERY_PRODUCTION,
+        MERGE_CUMULATED_POINTS,
+        DELETE_MERGED_CUMULATED_SERIES,
+        UNTAG_CUMULATED_SERIES,
+        DELETE_CUMULATED_TAGS,
+    ),
 }
 
 

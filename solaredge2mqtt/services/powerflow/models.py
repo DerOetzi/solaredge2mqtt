@@ -11,10 +11,7 @@ from solaredge2mqtt.core.storage import Point
 from solaredge2mqtt.services.homeassistant.models import (
     HomeAssistantSensorType as HASensor,
 )
-from solaredge2mqtt.services.modbus.models.base import (
-    ModbusUnitInfo,
-    ModbusUnitRole,
-)
+from solaredge2mqtt.services.modbus.models.base import ModbusUnitInfo
 from solaredge2mqtt.services.modbus.models.battery import ModbusBattery
 from solaredge2mqtt.services.modbus.models.inverter import ModbusInverter
 from solaredge2mqtt.services.modbus.models.meter import ModbusMeter
@@ -64,12 +61,6 @@ class Powerflow(Component):
 
     @staticmethod
     def cumulated_powerflow(powerflows: dict[str, Powerflow]) -> Powerflow:
-        unit = ModbusUnitInfo(
-            key="cumulated",
-            unit=0,
-            role=ModbusUnitRole.CUMULATED,
-        )
-
         inverter = InverterPowerflow(
             power=sum(p.inverter.power for p in powerflows.values()),
             dc_power=sum(p.inverter.dc_power for p in powerflows.values()),
@@ -93,7 +84,7 @@ class Powerflow(Component):
         pv_production = sum(p.pv_production for p in powerflows.values())
 
         return Powerflow(
-            unit=unit,
+            unit=None,
             pv_production=pv_production,
             inverter=inverter,
             grid=grid,
@@ -211,20 +202,20 @@ class InverterPowerflow(Solaredge2MQTTBaseModel):
         return self.power if self.power > 0 else 0
 
     @computed_field(
-        **HASensor.POWER_W.field("Battery production", icon="home-battery-outline")
+        **HASensor.POWER_W.field("Battery AC output", icon="home-battery-outline")
     )
     @property
-    def battery_production(self) -> int:
-        battery_production = 0
+    def battery_ac_output(self) -> int:
+        battery_ac_output = 0
         if self.production > 0 and self.battery_factor > 0:
-            battery_production = int(round(self.production * self.battery_factor))
-            battery_production = min(battery_production, self.production)
-        return battery_production
+            battery_ac_output = int(round(self.production * self.battery_factor))
+            battery_ac_output = min(battery_ac_output, self.production)
+        return battery_ac_output
 
-    @computed_field(**HASensor.POWER_W.field("PV production", icon="sun-angle-outline"))
+    @computed_field(**HASensor.POWER_W.field("PV AC output", icon="sun-angle-outline"))
     @property
-    def pv_production(self) -> int:
-        return self.production - self.battery_production
+    def pv_ac_output(self) -> int:
+        return self.production - self.battery_ac_output
 
     @property
     def is_valid(self) -> bool:
@@ -233,10 +224,10 @@ class InverterPowerflow(Solaredge2MQTTBaseModel):
             logger.warning("Inverter consumption is negative")
         elif self.production < 0:
             logger.warning("Inverter production is negative")
-        elif self.pv_production < 0:
-            logger.warning("Inverter PV production is negative")
-        elif self.battery_production < 0:
-            logger.warning("Inverter battery production is negative")
+        elif self.pv_ac_output < 0:
+            logger.warning("Inverter PV AC output is negative")
+        elif self.battery_ac_output < 0:
+            logger.warning("Inverter battery AC output is negative")
         else:
             valid = True
 
@@ -370,7 +361,7 @@ class ConsumerPowerflow(Solaredge2MQTTBaseModel):
         return self.house + self.evcharger + self.inverter
 
     @computed_field(
-        **HASensor.POWER_W.field("Used consumption"),
+        **HASensor.POWER_W.field("Used battery production"),
     )
     @property
     def used_battery_production(self) -> int:

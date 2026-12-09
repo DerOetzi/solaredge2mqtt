@@ -20,7 +20,6 @@ SERVICE_NAME = "modbus"
 class ModbusUnitRole(EnumModel):
     LEADER = "leader"
     FOLLOWER = "follower"
-    CUMULATED = "cumulated"
 
     def __init__(self, role: str):
         self._role: str = role

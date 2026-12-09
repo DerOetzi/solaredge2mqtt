@@ -10,6 +10,23 @@ Beyond the inverter itself, the service can log in to your SolarEdge monitoring 
 module-level production and control an EV charger, keep a local history in a SQLite file, and
 forecast tomorrow's production from that history and live weather data.
 
+> [!WARNING]
+> **Breaking changes in the next major release (4.0):**
+>
+> - The plant total of leader/follower setups moves from `powerflow/cumulated` and
+>   `energy/cumulated/<period>` to `powerflow` and `energy/<period>`, the topics a single
+>   inverter already uses.
+> - `inverter.pv_production` is renamed to `inverter.pv_ac_output` and
+>   `inverter.battery_production` to `inverter.battery_ac_output` in the `powerflow` and
+>   `energy` payloads.
+> - Home Assistant creates new entities for the plant total of leader/follower setups, for
+>   "Inverter PV AC output", "Inverter Battery AC output" and "Consumer Used battery
+>   production". The history of the old entities is not carried over.
+> - The local database is migrated on the first start. Older releases cannot open it
+>   afterwards, so keep a backup if you may want to go back.
+> - Custom Grafana queries on `inverter_pv_production`, `inverter_battery_production` or
+>   `unit = 'cumulated'` need to be adjusted.
+
 **📖 Full documentation: [deroetzi.github.io/solaredge2mqtt](https://deroetzi.github.io/solaredge2mqtt/)**
 
 ## 🔧 Features
