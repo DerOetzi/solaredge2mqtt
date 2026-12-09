@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from solaredge2mqtt.services.modbus.sunspec.base import (
     SunSpecRegister,
     SunSpecWordOrder,
@@ -146,7 +148,7 @@ class SunSpecSiteLimitRegister(SunSpecRegister):
     )
 
     def decode_response(
-        self, registers: list[int], data: SunSpecPayload
+        self, registers: Sequence[int], data: SunSpecPayload
     ) -> SunSpecPayload:
         data = super().decode_response(registers, data)
 
@@ -231,7 +233,7 @@ class SunSpecStorEdgeControlRegister(SunSpecRegister):
     )
 
     def decode_response(
-        self, registers: list[int], data: SunSpecPayload
+        self, registers: Sequence[int], data: SunSpecPayload
     ) -> SunSpecPayload:
         data = super().decode_response(registers, data)
 
