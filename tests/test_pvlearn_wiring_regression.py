@@ -24,7 +24,8 @@ from sklearn.metrics import mean_absolute_error, r2_score
 from solaredge2mqtt.core.settings.models import LocationSettings
 from solaredge2mqtt.services.forecast.service import ForecastService, frame_for_pvlearn
 from solaredge2mqtt.services.forecast.settings import ForecastSettings
-from solaredge2mqtt.services.weather.models import OpenWeatherMapBaseData
+from solaredge2mqtt.services.weather.openweathermap.models import OpenWeatherMapBaseData
+from solaredge2mqtt.services.weather.result import PROVIDER_FIELD
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -66,9 +67,7 @@ def to_canonical_frame(data: pd.DataFrame) -> pd.DataFrame:
         else:
             canonical[name] = data[column]
 
-    canonical[OpenWeatherMapBaseData.PROVIDER_FIELD] = (
-        OpenWeatherMapBaseData.PROVIDER_NAME
-    )
+    canonical[PROVIDER_FIELD] = OpenWeatherMapBaseData.PROVIDER_NAME
 
     return canonical
 

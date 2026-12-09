@@ -13,6 +13,7 @@ from solaredge2mqtt.core.settings.migrator import (
     ConfigurationMigrator,
     EnvironmentReader,
 )
+from solaredge2mqtt.services.weather.settings import WeatherProvider
 
 
 def _has_none_values(obj: Any) -> bool:
@@ -160,6 +161,21 @@ class TestConfigurationMigrator:
 
         read_all.assert_called_once_with("custom.env")
         assert migrated.modbus.host == "192.168.9.9"
+
+    def test_migrated_weather_api_key_keeps_openweathermap(self):
+        """An api key from the environment keeps its provider."""
+        migrator = ConfigurationMigrator()
+        environment = {
+            "SE2MQTT_MODBUS__HOST": "192.168.9.9",
+            "SE2MQTT_MQTT__BROKER": "broker.example.org",
+            "SE2MQTT_WEATHER__API_KEY": "api_key_123",
+        }
+
+        with patch.object(EnvironmentReader, "read_all", return_value=environment):
+            migrated = migrator.migrate()
+
+        assert migrated.weather.provider == WeatherProvider.OPENWEATHERMAP
+        assert migrated.weather.api_key_secret == "api_key_123"
 
     def test_extract_from_environment_uses_configured_dotenv_path(self):
         """The export path forwards the same dotenv path."""

@@ -1,21 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime
-from typing import Any, ClassVar, TypeAlias
+from typing import Any, ClassVar
 
 from pydantic import Field, field_serializer, model_serializer
 
 from solaredge2mqtt.core.models import Solaredge2MQTTBaseModel
 from solaredge2mqtt.services.weather.result import (
+    CanonicalWeatherAdapter,
+    WeatherData,
     WeatherResult,
     WeatherSnapshot,
 )
-
-WeatherData: TypeAlias = dict[
-    str,
-    str | float | int | datetime | None,
-]
+from solaredge2mqtt.services.weather.settings import WeatherProvider
 
 
 class OpenWeatherMapOneCallBase(Solaredge2MQTTBaseModel):
@@ -49,7 +46,7 @@ class OpenWeatherMapRain(Solaredge2MQTTBaseModel):
 class OpenWeatherMapSnow(OpenWeatherMapRain): ...  # pragma: no cover
 
 
-class OpenWeatherMapBaseData(Solaredge2MQTTBaseModel):
+class OpenWeatherMapBaseData(Solaredge2MQTTBaseModel, CanonicalWeatherAdapter):
     """One OpenWeatherMap weather snapshot and its canonical translation.
 
     Nothing behind the weather service sees this model: `to_snapshot` hands out
@@ -154,8 +151,7 @@ class OpenWeatherMapBaseData(Solaredge2MQTTBaseModel):
     #: Canonical feature naming the provider a row came from. pvlearn treats it
     #: as a per-row categorical feature rather than a training-run setting, so
     #: the adapter stamps its own name onto every row it hands over.
-    PROVIDER_FIELD: ClassVar[str] = "weather_provider"
-    PROVIDER_NAME: ClassVar[str] = "openweathermap"
+    PROVIDER_NAME: ClassVar[str] = WeatherProvider.OPENWEATHERMAP.value
 
     #: Columns of a `forecast_training` frame the forecaster needs under their
     #: stored names, next to the translated weather fields.
@@ -241,34 +237,11 @@ class OpenWeatherMapBaseData(Solaredge2MQTTBaseModel):
         )
 
     @classmethod
-    def to_canonical_field(cls, field: str, value: Any) -> tuple[str, Any] | None:
-        """Translate one provider field onto its canonical name and value.
-
-        Returns None for fields the canonical schema has no counterpart for.
-        """
-        canonical_name = cls.CANONICAL_FIELDS.get(field)
-        if canonical_name is None:
-            return None
-
+    def convert_value(cls, field: str, value: Any) -> Any:
         if field == cls.CONDITION_FIELD:
-            value = cls.to_wmo_code(value if isinstance(value, (int, float)) else None)
+            return cls.to_wmo_code(value if isinstance(value, (int, float)) else None)
 
-        return canonical_name, value
-
-    @classmethod
-    def to_canonical(cls, estimation_data: Mapping[str, Any]) -> WeatherData:
-        """Rename one weather snapshot onto the canonical schema."""
-        canonical: WeatherData = {cls.PROVIDER_FIELD: cls.PROVIDER_NAME}
-
-        for field, value in estimation_data.items():
-            translated = cls.to_canonical_field(field, value)
-            if translated is None:
-                continue
-
-            canonical_name, canonical_value = translated
-            canonical[canonical_name] = canonical_value
-
-        return canonical
+        return value
 
 
 class OpenWeatherMapCurrentData(OpenWeatherMapBaseData):

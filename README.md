@@ -26,6 +26,10 @@ forecast tomorrow's production from that history and live weather data.
 >   afterwards, so keep a backup if you may want to go back.
 > - Custom Grafana queries on `inverter_pv_production`, `inverter_battery_production` or
 >   `unit = 'cumulated'` need to be adjusted.
+> - Open-Meteo becomes the default weather provider. It needs no API key, and the weather
+>   service now starts as soon as `location` is set. Configurations with a `weather.api_key`
+>   are upgraded to `provider: openweathermap` and keep working. `provider: openweathermap`
+>   without `api_key` stops the service with a configuration error.
 
 **📖 Full documentation: [deroetzi.github.io/solaredge2mqtt](https://deroetzi.github.io/solaredge2mqtt/)**
 
@@ -40,7 +44,7 @@ forecast tomorrow's production from that history and live weather data.
 - 🔄 **Home Assistant auto discovery**
 - 💡 **Local history** in a SQLite database, no external service required
 - 📈 **PV production forecasting** from a machine learning model, fed by the local history and
-  OpenWeatherMap
+  Open-Meteo or OpenWeatherMap
 - 💸 **Price-based savings calculation** for consumption and export
 - 🔌 **SolarEdge Wallbox monitoring** over its REST API
 - 🌐 **Module-level monitoring** through the SolarEdge monitoring site, no API key needed

@@ -3,14 +3,20 @@
 from datetime import datetime, timezone
 
 import pytest
+from pvlearn.schema import CATEGORICAL_FEATURES
 
-from solaredge2mqtt.services.weather.models import (
+from solaredge2mqtt.services.weather.openweathermap.models import (
     OpenWeatherMapCondition,
     OpenWeatherMapCurrentData,
     OpenWeatherMapForecastData,
     OpenWeatherMapOneCall,
 )
-from solaredge2mqtt.services.weather.result import WeatherResult, WeatherSnapshot
+from solaredge2mqtt.services.weather.result import (
+    PROVIDER_FIELD,
+    CanonicalWeatherAdapter,
+    WeatherResult,
+    WeatherSnapshot,
+)
 
 UTC_NOON = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -164,3 +170,49 @@ class TestToResult:
 
         assert not hasattr(result, "lat")
         assert not hasattr(result, "timezone_offset")
+
+
+class ExampleAdapter(CanonicalWeatherAdapter):
+    """A minimal provider adapter for the shared translation."""
+
+    PROVIDER_NAME = "example"
+    CANONICAL_FIELDS = {"temp": "temperature", "code": "condition_code"}
+
+    @classmethod
+    def convert_value(cls, field, value):
+        return value * 2 if field == "code" else value
+
+
+class TestCanonicalWeatherAdapter:
+    """Tests for the translation every provider adapter shares."""
+
+    def test_provider_field_is_a_canonical_categorical(self):
+        """pvlearn learns the provider per row, so the name has to match."""
+        assert PROVIDER_FIELD in CATEGORICAL_FEATURES
+        assert CanonicalWeatherAdapter.PROVIDER_FIELD == PROVIDER_FIELD
+
+    def test_snapshot_carries_the_provider_field(self):
+        """The canonical snapshot has a field of the same name."""
+        assert PROVIDER_FIELD in WeatherSnapshot.model_fields
+
+    def test_to_canonical_stamps_the_provider(self):
+        """Every translated row names the adapter that produced it."""
+        assert ExampleAdapter.to_canonical({}) == {PROVIDER_FIELD: "example"}
+
+    def test_to_canonical_renames_and_converts(self):
+        """Known fields are renamed, the adapter hook converts values."""
+        canonical = ExampleAdapter.to_canonical({"temp": 4.0, "code": 3, "x": 1})
+
+        assert canonical == {
+            PROVIDER_FIELD: "example",
+            "temperature": 4.0,
+            "condition_code": 6,
+        }
+
+    def test_to_canonical_field_without_counterpart(self):
+        """Fields the schema does not know translate to None."""
+        assert ExampleAdapter.to_canonical_field("x", 1) is None
+
+    def test_default_conversion_keeps_the_value(self):
+        """Without an override values pass through unchanged."""
+        assert CanonicalWeatherAdapter.convert_value("temp", 4.0) == 4.0

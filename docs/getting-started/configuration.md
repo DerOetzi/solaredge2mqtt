@@ -85,7 +85,7 @@ with `!secret`, so you only fill in the values:
 | `mqtt` | `password`, `keyfile_password` |
 | `monitoring` | `site_id`, `password` |
 | `wallbox` | `password`, `serial` |
-| `weather` | `api_key` |
+| `weather` | `api_key` (OpenWeatherMap only) |
 
 The `!secret` tag works for **any** setting, so move anything else you consider sensitive there
 too.

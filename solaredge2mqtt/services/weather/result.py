@@ -1,12 +1,48 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Any, ClassVar
 
 from pydantic import Field, field_serializer
 
 from solaredge2mqtt.core.models import Solaredge2MQTTBaseModel
 
 WeatherData = dict[str, str | float | int | datetime | None]
+
+PROVIDER_FIELD = "weather_provider"
+
+
+class CanonicalWeatherAdapter:
+    PROVIDER_FIELD: ClassVar[str] = PROVIDER_FIELD
+    PROVIDER_NAME: ClassVar[str]
+    CANONICAL_FIELDS: ClassVar[dict[str, str]]
+
+    @classmethod
+    def convert_value(cls, field: str, value: Any) -> Any:
+        return value
+
+    @classmethod
+    def to_canonical_field(cls, field: str, value: Any) -> tuple[str, Any] | None:
+        canonical_name = cls.CANONICAL_FIELDS.get(field)
+        if canonical_name is None:
+            return None
+
+        return canonical_name, cls.convert_value(field, value)
+
+    @classmethod
+    def to_canonical(cls, values: Mapping[str, Any]) -> WeatherData:
+        canonical: WeatherData = {cls.PROVIDER_FIELD: cls.PROVIDER_NAME}
+
+        for field, value in values.items():
+            translated = cls.to_canonical_field(field, value)
+            if translated is None:
+                continue
+
+            canonical_name, canonical_value = translated
+            canonical[canonical_name] = canonical_value
+
+        return canonical
 
 
 class WeatherSnapshot(Solaredge2MQTTBaseModel):

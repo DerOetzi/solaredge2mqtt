@@ -19,7 +19,7 @@ forecast tomorrow's production from that history and live weather data.
 - **MQTT integration** with optional TLS, and **Home Assistant auto discovery**.
 - **Local history** in a SQLite database. No external time-series service is required.
 - **PV production forecasting** from a machine learning model, fed by the local history and
-  OpenWeatherMap.
+  Open-Meteo or OpenWeatherMap.
 - **Price-based savings** for consumption and export.
 - **SolarEdge Wallbox monitoring** over its REST API.
 - **Module-level monitoring** through the SolarEdge monitoring site, without an API key.

@@ -9,8 +9,9 @@ import yaml
 
 from solaredge2mqtt.core.logging import logger
 from solaredge2mqtt.core.settings.migrator import ConfigDumper, SecretReference
+from solaredge2mqtt.services.weather.settings import keep_openweathermap
 
-CONFIG_VERSION = 1
+CONFIG_VERSION = 2
 
 CONFIG_VERSION_KEY = "config_version"
 
@@ -108,7 +109,10 @@ def _influxdb_to_storage(config_data: dict[str, Any], config_file: str) -> bool:
 #: An upgrade mutates the configuration in place and reports whether it
 #: changed anything. Only a changed file is rewritten, so a configuration
 #: that needs no migration keeps its comments and its formatting.
-UPGRADES: dict[int, Callable[[dict[str, Any], str], bool]] = {1: _influxdb_to_storage}
+UPGRADES: dict[int, Callable[[dict[str, Any], str], bool]] = {
+    1: _influxdb_to_storage,
+    2: keep_openweathermap,
+}
 
 
 def upgrade_configuration(config_file: str) -> bool:

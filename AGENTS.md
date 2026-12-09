@@ -33,7 +33,7 @@ mkdocs.yml          # Site configuration and navigation
 - **Service boundaries:** Each service is isolated under `services/` with its own `settings.py`,
   `models.py`, and `events.py`.
 - **Data flow:** Inverter data (Modbus, Monitoring, Wallbox) → aggregated → local storage + MQTT.
-  Forecasting uses the locally stored history and OpenWeatherMap.
+  Forecasting uses the locally stored history and Open-Meteo (default) or OpenWeatherMap.
 
 ### Integration Points
 
@@ -43,7 +43,7 @@ mkdocs.yml          # Site configuration and navigation
 | SQLite | Logs raw and aggregated time-series data locally (`core/storage/`) |
 | Home Assistant | Auto-discovery support (`services/homeassistant/`) |
 | Modbus | TCP/IP communication with SolarEdge inverters |
-| OpenWeatherMap | Weather data for PV production forecasting |
+| Open-Meteo / OpenWeatherMap | Weather data for PV production forecasting |
 
 ---
 

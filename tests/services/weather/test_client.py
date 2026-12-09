@@ -1,235 +1,104 @@
-"""Tests for WeatherClient with mocking."""
+"""Tests for the WeatherClient provider switch."""
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp import ClientResponseError, RequestInfo
+from pydantic import SecretStr
 
-from solaredge2mqtt.core.exceptions import ConfigurationException, InvalidDataException
+from solaredge2mqtt.core.exceptions import InvalidDataException
 from solaredge2mqtt.core.mqtt.events import MQTTPublishEvent
+from solaredge2mqtt.core.settings.models import LocationSettings
 from solaredge2mqtt.core.timer.events import Interval10MinTriggerEvent
 from solaredge2mqtt.services.weather import WeatherClient
-from solaredge2mqtt.services.weather.events import WeatherUpdateEvent
+from solaredge2mqtt.services.weather.events import (
+    WeatherOfflineEvent,
+    WeatherOnlineEvent,
+    WeatherUpdateEvent,
+)
+from solaredge2mqtt.services.weather.openmeteo import OpenMeteoProvider
+from solaredge2mqtt.services.weather.openweathermap import OpenWeatherMapProvider
+from solaredge2mqtt.services.weather.settings import WeatherProvider, WeatherSettings
 
 
-@pytest.fixture
-def mock_service_settings():
-    """Create mock service settings."""
+def service_settings(weather: WeatherSettings) -> MagicMock:
+    """Service settings with a location and the given weather settings."""
     settings = MagicMock()
-    settings.location = MagicMock()
-    settings.location.latitude = 52.52
-    settings.location.longitude = 13.405
-
-    settings.weather = MagicMock()
-    settings.weather.api_key = MagicMock()
-    settings.weather.api_key.get_secret_value.return_value = "test_api_key"
-    settings.weather.language = "en"
-    settings.weather.retain = False
-    settings.weather.debounce_cycles = 0
-
+    settings.location = LocationSettings(latitude=52.52, longitude=13.405)
+    settings.weather = weather
     return settings
 
 
 @pytest.fixture
-def mock_weather_response():
-    """Create mock weather API response."""
-    return {
-        "lat": 52.52,
-        "lon": 13.405,
-        "timezone": "Europe/Berlin",
-        "timezone_offset": 3600,
-        "current": {
-            "dt": 1609459200,
-            "sunrise": 1609488000,
-            "sunset": 1609520400,
-            "temp": 5.5,
-            "feels_like": 2.3,
-            "pressure": 1013,
-            "humidity": 80,
-            "dew_point": 2.5,
-            "uvi": 0.5,
-            "clouds": 75,
-            "visibility": 10000,
-            "wind_speed": 5.5,
-            "wind_deg": 220,
-            "weather": [
-                {
-                    "id": 803,
-                    "main": "Clouds",
-                    "description": "broken clouds",
-                    "icon": "04d",
-                }
-            ],
-        },
-        "hourly": [],
-    }
+def client(mock_event_bus):
+    """A weather client on the default provider with a mocked provider call."""
+    weather_client = WeatherClient(service_settings(WeatherSettings(retain=True)))
+    weather_client.provider = MagicMock()
+    weather_client.provider.get_weather = AsyncMock()
+    weather_client.provider.close = AsyncMock()
+    return weather_client
 
 
-class TestWeatherClientInit:
-    """Tests for WeatherClient initialization."""
+class TestProviderSwitch:
+    """Tests for choosing the provider client."""
 
-    def test_weather_client_init(self, mock_service_settings, mock_event_bus):
-        """Test WeatherClient initialization."""
-        client = WeatherClient(mock_service_settings)
+    def test_default_is_openmeteo(self, mock_event_bus):
+        """Without provider setting Open-Meteo is used."""
+        client = WeatherClient(service_settings(WeatherSettings()))
 
-        assert client.location is mock_service_settings.location
-        assert client.settings is mock_service_settings.weather
+        assert isinstance(client.provider, OpenMeteoProvider)
         mock_event_bus.register.assert_called_once_with(client)
 
-    def test_weather_client_subscribes_to_events(
-        self, mock_service_settings, mock_event_bus
-    ):
-        """Test WeatherClient subscribes to 10min interval event."""
-        WeatherClient(mock_service_settings)
+    def test_openweathermap(self, mock_event_bus):
+        """provider: openweathermap selects the One Call client."""
+        weather = WeatherSettings(
+            provider=WeatherProvider.OPENWEATHERMAP, api_key=SecretStr("test_api_key")
+        )
 
-        mock_event_bus.register.assert_called_once()
+        client = WeatherClient(service_settings(weather))
 
-
-class TestWeatherClientGetWeather:
-    """Tests for WeatherClient get_weather."""
+        assert isinstance(client.provider, OpenWeatherMapProvider)
+        assert client.provider.settings is weather
 
     @pytest.mark.asyncio
-    async def test_get_weather_success(
-        self, mock_service_settings, mock_event_bus, mock_weather_response
-    ):
-        """Test successful weather retrieval."""
-        client = WeatherClient(mock_service_settings)
-        client._get = AsyncMock(return_value=mock_weather_response)
-
+    async def test_get_weather_delegates(self, client):
+        """The switch hands out what the provider delivers."""
         result = await client.get_weather()
 
-        assert result.weather_provider == "openweathermap"
-        assert result.current.temperature == pytest.approx(5.5)
-        assert result.current.cloud_cover == pytest.approx(75.0)
-        assert result.current.condition_code == 3
+        assert result is client.provider.get_weather.return_value
 
     @pytest.mark.asyncio
-    async def test_get_weather_none_response(
-        self, mock_service_settings, mock_event_bus
-    ):
-        """Test get_weather raises when response is None."""
-        client = WeatherClient(mock_service_settings)
-        client._get = AsyncMock(return_value=None)
+    async def test_close_delegates(self, client):
+        """Closing the switch closes the provider session."""
+        await client.close()
 
-        with pytest.raises(InvalidDataException) as exc_info:
-            await client.get_weather()
-
-        assert "Unable to read weather data" in exc_info.value.message
-
-    @pytest.mark.asyncio
-    async def test_get_weather_401_error(self, mock_service_settings, mock_event_bus):
-        """Test get_weather handles 401 error."""
-        client = WeatherClient(mock_service_settings)
-
-        mock_request_info = MagicMock(spec=RequestInfo)
-        mock_request_info.real_url = "https://test.com"
-
-        error = ClientResponseError(
-            request_info=mock_request_info,
-            history=(),
-            status=401,
-        )
-        client._get = AsyncMock(side_effect=error)
-
-        with pytest.raises(InvalidDataException) as exc_info:
-            await client.get_weather()
-
-        assert "Invalid OpenWeatherMap API key" in exc_info.value.message
-
-    @pytest.mark.asyncio
-    async def test_get_weather_other_http_error(
-        self, mock_service_settings, mock_event_bus
-    ):
-        """Test get_weather handles other HTTP errors."""
-        client = WeatherClient(mock_service_settings)
-
-        mock_request_info = MagicMock(spec=RequestInfo)
-        mock_request_info.real_url = "https://test.com"
-
-        error = ClientResponseError(
-            request_info=mock_request_info,
-            history=(),
-            status=500,
-        )
-        client._get = AsyncMock(side_effect=error)
-
-        with pytest.raises(InvalidDataException) as exc_info:
-            await client.get_weather()
-
-        assert "Unable to read weather data" in exc_info.value.message
-
-    @pytest.mark.asyncio
-    async def test_get_weather_timeout(self, mock_service_settings, mock_event_bus):
-        """Test get_weather handles timeout."""
-        client = WeatherClient(mock_service_settings)
-        client._get = AsyncMock(side_effect=asyncio.TimeoutError())
-
-        with pytest.raises(InvalidDataException) as exc_info:
-            await client.get_weather()
-
-        assert "timeout" in exc_info.value.message
-
-    @pytest.mark.asyncio
-    async def test_get_weather_missing_configuration(self, mock_event_bus):
-        """Test get_weather raises when client has missing config."""
-        mock_settings = MagicMock()
-        mock_settings.location = None
-        mock_settings.weather = MagicMock()
-        mock_settings.weather.debounce_cycles = 0
-
-        client = WeatherClient(mock_settings)
-
-        with pytest.raises(ConfigurationException) as exc_info:
-            await client.get_weather()
-
-        assert exc_info.value.component == "weather"
+        client.provider.close.assert_awaited_once()
 
 
 class TestWeatherClientLoop:
-    """Tests for WeatherClient loop."""
+    """Tests for the periodic weather update."""
 
     @pytest.mark.asyncio
-    async def test_loop_success(
-        self, mock_service_settings, mock_event_bus, mock_weather_response
-    ):
-        """Test loop publishes weather data."""
-        from solaredge2mqtt.services.weather.events import WeatherOnlineEvent
-
-        client = WeatherClient(mock_service_settings)
-        client._get = AsyncMock(return_value=mock_weather_response)
-
+    async def test_loop_success(self, client, mock_event_bus):
+        """Online state, update event and MQTT publish in that order."""
         await client.loop(Interval10MinTriggerEvent())
 
-        # Should emit service state, WeatherUpdateEvent and weather MQTT event
-        assert mock_event_bus.emit.call_count == 3
-
-        # Check first call is WeatherOnlineEvent
-        first_call = mock_event_bus.emit.call_args_list[0]
-        assert isinstance(first_call[0][0], WeatherOnlineEvent)
-
-        # Check second call is WeatherUpdateEvent
-        second_call = mock_event_bus.emit.call_args_list[1]
-        assert isinstance(second_call[0][0], WeatherUpdateEvent)
-
-        # Check third call is MQTTPublishEvent
-        third_call = mock_event_bus.emit.call_args_list[2]
-        assert isinstance(third_call[0][0], MQTTPublishEvent)
-        assert third_call[0][0].topic == "weather/current"
+        events = [call.args[0] for call in mock_event_bus.emit.call_args_list]
+        assert len(events) == 3
+        assert isinstance(events[0], WeatherOnlineEvent)
+        assert isinstance(events[1], WeatherUpdateEvent)
+        assert isinstance(events[2], MQTTPublishEvent)
+        assert events[2].topic == "weather/current"
+        assert events[2].retain is True
 
     @pytest.mark.asyncio
     async def test_loop_sets_offline_state_on_weather_error(
-        self, mock_service_settings, mock_event_bus
+        self, client, mock_event_bus
     ):
-        """Loop should emit offline event on known errors."""
-        from solaredge2mqtt.services.weather.events import WeatherOfflineEvent
-
-        client = WeatherClient(mock_service_settings)
-        client.get_weather = AsyncMock(side_effect=InvalidDataException("boom"))
+        """Known errors mark the weather API offline and propagate."""
+        client.provider.get_weather.side_effect = InvalidDataException("boom")
 
         with pytest.raises(InvalidDataException):
             await client.loop(Interval10MinTriggerEvent())
 
-        # Check that WeatherOfflineEvent was emitted
-        emit_calls = mock_event_bus.emit.call_args_list
-        assert any(isinstance(call[0][0], WeatherOfflineEvent) for call in emit_calls)
+        events = [call.args[0] for call in mock_event_bus.emit.call_args_list]
+        assert any(isinstance(event, WeatherOfflineEvent) for event in events)

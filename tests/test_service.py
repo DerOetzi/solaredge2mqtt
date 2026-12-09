@@ -90,7 +90,9 @@ class TestRunWrapper:
         ):
             run("config")
 
-        mock_logger.error.assert_called_once_with("Configuration error")
+        mock_logger.error.assert_called_once_with(
+            "Configuration error in service: invalid"
+        )
 
     def test_run_handles_cancelled_error(self):
         """Run should log cancellation and not raise."""
