@@ -25,7 +25,7 @@ dependencies = [
     "jsonref==1.1.0",
     "loguru==0.8.0",
     "platformdirs==4.14.9",
-    "pydantic==2.13.5",
+    "pydantic==2.14.4",
     "pymodbus==3.16.3",
     "pyyaml==6.0.4",
     "tzlocal==5.4.5",
@@ -56,7 +56,7 @@ dev = [
     "pyarrow==26.0.1",
 ]
 forecast = [
-    "pvlearn==0.7.1",
+    "pvlearn==0.8.0",
 ]
 docs = [
     "mkdocs==1.6.1",
