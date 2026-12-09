@@ -69,15 +69,7 @@ class ServiceSettings(BaseModel):
 
     @property
     def is_weather_enabled(self) -> bool:
-        if self.weather.is_configured and not self.location.is_configured:
-            logger.warning(
-                "Weather settings are configured but location is not "
-                "configured. Weather service will not be initialized."
-            )
-
-            return False
-
-        return self.weather.is_configured
+        return self.location.is_configured
 
     @property
     def is_forecast_enabled(self) -> bool:

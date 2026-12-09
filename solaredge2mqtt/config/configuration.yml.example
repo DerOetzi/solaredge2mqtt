@@ -9,6 +9,7 @@ interval: 5
 logging_level: INFO
 
 # Location settings (required for weather and forecast features)
+# Setting the location starts the weather service with Open-Meteo, no API key needed
 # location:
 #   latitude: 52.520008
 #   longitude: 13.404954
@@ -132,8 +133,9 @@ prices:
 
 # Weather configuration (optional, requires location)
 # weather:
-#   api_key: !secret weather_api_key  # Reference to secrets.yml
-#   language: en
+#   provider: openmeteo  # openmeteo (default, no API key) or openweathermap
+#   # api_key: !secret weather_api_key  # Required for openweathermap only
+#   # language: en                      # openweathermap only
 #   retain: false
 #   debounce_cycles: 2  # Optional: consecutive checks before switching online/offline
 

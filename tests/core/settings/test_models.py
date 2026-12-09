@@ -9,6 +9,7 @@ from solaredge2mqtt.core.exceptions import ConfigurationException
 from solaredge2mqtt.core.logging.models import LoggingLevelEnum
 from solaredge2mqtt.core.settings.loader import ConfigurationLoader
 from solaredge2mqtt.core.settings.models import LocationSettings
+from solaredge2mqtt.services.weather.settings import WeatherProvider
 
 
 class TestLocationSettings:
@@ -185,6 +186,44 @@ class TestServiceSettings:
             # Weather configured but location not, returns False
             assert settings.is_weather_enabled is False
             assert settings.location.is_configured is False
+
+    def test_location_enables_open_meteo_weather(self):
+        """Without weather section the location alone enables Open-Meteo."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_file = Path(tmpdir) / "configuration.yml"
+            config_file.write_text(
+                "modbus:\n"
+                "  host: 192.168.1.100\n"
+                "mqtt:\n"
+                "  broker: mqtt.example.com\n"
+                "location:\n"
+                "  latitude: 52.520008\n"
+                "  longitude: 13.404954\n"
+            )
+
+            settings = ConfigurationLoader.load_configuration(tmpdir)
+
+            assert settings.is_weather_enabled is True
+            assert settings.weather.provider == WeatherProvider.OPENMETEO
+
+    def test_openweathermap_without_api_key_fails_loading(self):
+        """No silent fallback to Open-Meteo for a missing api key."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_file = Path(tmpdir) / "configuration.yml"
+            config_file.write_text(
+                "config_version: 2\n"
+                "modbus:\n"
+                "  host: 192.168.1.100\n"
+                "mqtt:\n"
+                "  broker: mqtt.example.com\n"
+                "weather:\n"
+                "  provider: openweathermap\n"
+            )
+
+            with pytest.raises(ConfigurationException) as exc_info:
+                ConfigurationLoader.load_configuration(tmpdir)
+
+            assert exc_info.value.component == "weather"
 
     def test_is_forecast_configured_requires_location_and_weather(self):
         """Test is_forecast_configured requires both location and weather."""

@@ -6,6 +6,7 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from solaredge2mqtt.core.logging import logger
 from solaredge2mqtt.core.settings.models import ServiceSettings
+from solaredge2mqtt.services.weather.settings import keep_openweathermap
 
 DOCKER_SECRETS_DIR = "/run/secrets"
 
@@ -211,6 +212,8 @@ class ConfigurationMigrator:
         env_data = EnvironmentReader.read_all(self.dotenv_path)
 
         parsed_data = self._parse_environment_to_dict(env_data)
+
+        keep_openweathermap(parsed_data)
 
         try:
             validated_model = ServiceSettings(**parsed_data)
@@ -470,6 +473,8 @@ class ConfigurationMigrator:
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         env_data = EnvironmentReader.read_all(self.dotenv_path)
         parsed_data = self._parse_environment_to_dict(env_data)
+
+        keep_openweathermap(parsed_data)
 
         try:
             validated_model = ServiceSettings(**parsed_data)

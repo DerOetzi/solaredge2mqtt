@@ -10,7 +10,7 @@ from pvlearn.schema import (
     NUMERIC_FEATURES,
 )
 
-from solaredge2mqtt.services.weather.models import (
+from solaredge2mqtt.services.weather.openweathermap.models import (
     OpenWeatherMapBaseData,
     OpenWeatherMapCondition,
     OpenWeatherMapCurrentData,

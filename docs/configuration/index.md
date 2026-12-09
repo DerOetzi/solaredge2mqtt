@@ -16,7 +16,7 @@ Every option lives in `configuration.yml`, with sensitive values referenced out 
 | `homeassistant` | [Home Assistant](home-assistant.md) | Auto discovery |
 | `storage` | [Storage](storage.md) | The local SQLite history and its retention |
 | `prices` | [Prices](prices.md) | Savings and earnings from energy prices |
-| `weather` | [Weather](weather.md) | OpenWeatherMap |
+| `weather` | [Weather](weather.md) | Open-Meteo or OpenWeatherMap |
 | `forecast` | [Forecast](forecast.md) | PV production forecasting |
 
 ## How to read the examples
@@ -45,8 +45,8 @@ samples are written to storage.
 
 ### Location
 
-Required once you enable [weather](weather.md) or [forecast](forecast.md), and ignored
-otherwise. There is no default.
+Required for [weather](weather.md) and [forecast](forecast.md). Setting it starts the weather
+service, which uses Open-Meteo by default. There is no default.
 
 ```yaml
 location:

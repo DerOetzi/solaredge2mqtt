@@ -4,7 +4,7 @@ import pytest
 
 from solaredge2mqtt.core.events.events import BaseEvent
 from solaredge2mqtt.services.weather.events import WeatherUpdateEvent
-from solaredge2mqtt.services.weather.models import OpenWeatherMapOneCall
+from solaredge2mqtt.services.weather.openweathermap.models import OpenWeatherMapOneCall
 
 
 class TestWeatherUpdateEvent:

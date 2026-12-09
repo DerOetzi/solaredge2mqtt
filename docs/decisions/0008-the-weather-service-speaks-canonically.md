@@ -10,7 +10,7 @@
 
 **Context:** The translation belongs where the provider knowledge already is. Doing it at the edge means everything behind the weather service — the forecast service, the training data, the published payload — speaks one vocabulary, and a second provider is a second adapter with its own `CANONICAL_FIELDS`, not a change to any consumer.
 
-**Consequence:** `services/forecast/service.py` no longer imports anything from `services/weather/models.py`; it is typed on `WeatherSnapshot`. `WeatherSnapshot` carries the `localtime`, `year`, `month`, `day` and `hour` helpers the forecast service buckets by, moved off the OpenWeatherMap model. The provider specific envelope of the One Call answer — coordinates, timezone offset — stops at the adapter. `OpenWeatherMapBaseData.to_canonical_field` stays, because the InfluxDB migration still needs the field mapping to convert stored history.
+**Consequence:** `services/forecast/service.py` no longer imports anything from `services/weather/openweathermap/models.py`; it is typed on `WeatherSnapshot`. `WeatherSnapshot` carries the `localtime`, `year`, `month`, `day` and `hour` helpers the forecast service buckets by, moved off the OpenWeatherMap model. The provider specific envelope of the One Call answer — coordinates, timezone offset — stops at the adapter. `OpenWeatherMapBaseData.to_canonical_field` stays, because the InfluxDB migration still needs the field mapping to convert stored history.
 
 ## Decision 2: the published weather payload is canonical too
 

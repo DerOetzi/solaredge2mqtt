@@ -29,7 +29,7 @@ from solaredge2mqtt.services.forecast.service import (
 )
 from solaredge2mqtt.services.forecast.settings import ForecastSettings
 from solaredge2mqtt.services.weather.events import WeatherUpdateEvent
-from solaredge2mqtt.services.weather.models import (
+from solaredge2mqtt.services.weather.openweathermap.models import (
     OpenWeatherMapCondition,
     OpenWeatherMapForecastData,
 )

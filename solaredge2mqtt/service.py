@@ -41,8 +41,8 @@ async def _run_service(config_dir: str = "config") -> None:
 def run(config_dir: str = "config"):
     try:
         asyncio.run(_run_service(config_dir))
-    except ConfigurationException:
-        logger.error("Configuration error")
+    except ConfigurationException as error:
+        logger.error(f"Configuration error in {error.component}: {error.message}")
     except asyncio.CancelledError:
         logger.debug("Service cancelled")
     except KeyboardInterrupt:

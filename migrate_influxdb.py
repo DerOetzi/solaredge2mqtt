@@ -24,7 +24,8 @@ from solaredge2mqtt.core.storage.influx_import import (
     measurements_to_import,
 )
 from solaredge2mqtt.services.energy.prices import PriceResolver
-from solaredge2mqtt.services.weather.models import OpenWeatherMapBaseData
+from solaredge2mqtt.services.weather.openweathermap.models import OpenWeatherMapBaseData
+from solaredge2mqtt.services.weather.result import PROVIDER_FIELD
 
 TRAINING_MEASUREMENT = "forecast_training"
 
@@ -64,9 +65,7 @@ def training_point_to_canonical(point: Point) -> Point | None:
     if not converted.fields:
         return None
 
-    converted.field(
-        OpenWeatherMapBaseData.PROVIDER_FIELD, OpenWeatherMapBaseData.PROVIDER_NAME
-    )
+    converted.field(PROVIDER_FIELD, OpenWeatherMapBaseData.PROVIDER_NAME)
 
     return converted
 

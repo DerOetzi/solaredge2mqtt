@@ -17,6 +17,10 @@ from solaredge2mqtt.core.settings.upgrades import (
     migration_command,
     upgrade_configuration,
 )
+from solaredge2mqtt.services.weather.settings import (
+    WeatherProvider,
+    keep_openweathermap,
+)
 
 INFLUXDB_CONFIGURATION = """
 modbus:
@@ -237,6 +241,83 @@ class TestUpgradeVersioning:
         assert upgrade_configuration(config_file) is False
         assert Path(config_file).read_text() == content
         assert not list(tmp_path.glob("configuration.yml.backup.*"))
+
+
+OPENWEATHERMAP_CONFIGURATION = """
+config_version: 1
+modbus:
+  host: 192.168.1.100
+mqtt:
+  broker: mqtt.example.com
+location:
+  latitude: 52.52
+  longitude: 13.405
+weather:
+  api_key: !secret weather_api_key
+  language: de
+"""
+
+
+class TestOpenWeatherMapUpgrade:
+    """Tests for keeping OpenWeatherMap when Open-Meteo became the default."""
+
+    def test_sets_the_provider_for_an_api_key(self, tmp_path):
+        """An existing api key means the user chose OpenWeatherMap."""
+        config_file = write_configuration(tmp_path, OPENWEATHERMAP_CONFIGURATION)
+
+        assert upgrade_configuration(config_file) is True
+
+        weather = read_raw(config_file)["weather"]
+        assert weather["provider"] == "openweathermap"
+        assert weather["api_key"].secret_key == "weather_api_key"
+        assert weather["language"] == "de"
+
+    def test_keeps_an_explicit_provider(self, tmp_path):
+        """A provider set by the user is never overwritten."""
+        content = OPENWEATHERMAP_CONFIGURATION.replace(
+            "  language: de\n", "  provider: openmeteo\n"
+        )
+        config_file = write_configuration(tmp_path, content)
+
+        assert upgrade_configuration(config_file) is False
+        assert Path(config_file).read_text() == content
+
+    def test_leaves_a_weather_section_without_api_key_alone(self, tmp_path):
+        """Without api key there is nothing to keep."""
+        content = OPENWEATHERMAP_CONFIGURATION.replace(
+            "  api_key: !secret weather_api_key\n", ""
+        )
+        config_file = write_configuration(tmp_path, content)
+
+        assert upgrade_configuration(config_file) is False
+
+    def test_ignores_a_configuration_without_weather(self):
+        """No weather section, no change."""
+        assert keep_openweathermap({"modbus": {}}) is False
+
+    def test_runs_after_the_influxdb_upgrade(self, tmp_path):
+        """A version 0 file gets both upgrades in one go."""
+        content = (
+            INFLUXDB_CONFIGURATION + "weather:\n  api_key: !secret influxdb_token\n"
+        )
+        config_file = write_configuration(tmp_path, content)
+
+        upgrade_configuration(config_file)
+
+        data = read_raw(config_file)
+        assert "influxdb" not in data
+        assert data["weather"]["provider"] == "openweathermap"
+        assert data[CONFIG_VERSION_KEY] == CONFIG_VERSION
+
+    def test_loading_keeps_openweathermap(self, tmp_path):
+        """The service starts on OpenWeatherMap as before."""
+        write_configuration(tmp_path, OPENWEATHERMAP_CONFIGURATION)
+        (tmp_path / "secrets.yml").write_text("weather_api_key: test_key\n")
+
+        settings = ConfigurationLoader.load_configuration(str(tmp_path))
+
+        assert settings.weather.provider == WeatherProvider.OPENWEATHERMAP
+        assert settings.weather.api_key_secret == "test_key"
 
 
 class TestLoaderIntegration:
