@@ -56,8 +56,16 @@ class ForecastSettings(BaseModel):
 
         logger.info(f"Using forecast cache directory: {path}")
 
-        path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        chmod(path, 0o700)
+        try:
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
+            chmod(path, 0o700)
+        except OSError as error:
+            raise ValueError(
+                f"Cache directory {path} cannot be created or restricted to 0700 "
+                f"({error.strerror}). It must be owned by the service user: "
+                "change its ownership or set cachingdir to a directory the "
+                "service user owns"
+            ) from error
 
         if path.stat().st_mode & 0o077:
             raise ValueError(f"Insecure cache directory permissions: {path}")

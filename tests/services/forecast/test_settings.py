@@ -1,5 +1,6 @@
 """Tests for forecast settings module."""
 
+import errno
 from pathlib import Path
 from unittest.mock import patch
 
@@ -156,6 +157,27 @@ class TestForecastSettings:
 
         assert settings.cachingdir == str(Path(secure_dir).resolve())
         chmod_mock.assert_called_once()
+
+    @pytest.mark.usefixtures("default_cache_dir")
+    def test_ensure_secure_cache_rejects_directory_it_does_not_own(self):
+        """A chmod refused for a foreign owner becomes a validation error."""
+        with patch(
+            "solaredge2mqtt.services.forecast.settings.chmod",
+            side_effect=PermissionError(errno.EPERM, "Operation not permitted"),
+        ):
+            with pytest.raises(
+                ValidationError, match="must be owned by the service user"
+            ):
+                ForecastSettings(enable=True)
+
+    def test_ensure_secure_cache_rejects_directory_it_cannot_create(self, tmp_path):
+        """A mkdir refused in the parent becomes a validation error."""
+        with patch(
+            "solaredge2mqtt.services.forecast.settings.Path.mkdir",
+            side_effect=PermissionError(errno.EACCES, "Permission denied"),
+        ):
+            with pytest.raises(ValidationError, match=r"\(Permission denied\)"):
+                ForecastSettings(enable=True, cachingdir=str(tmp_path / "cache"))
 
     def test_ensure_secure_cache_rejects_insecure_permissions(self, tmp_path):
         """Insecure permissions should raise ValueError."""
