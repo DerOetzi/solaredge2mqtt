@@ -11,7 +11,7 @@ module-level production and control an EV charger, keep a local history in a SQL
 forecast tomorrow's production from that history and live weather data.
 
 > [!WARNING]
-> **Breaking changes in the next major release (4.0):**
+> **Breaking changes in 4.0.** Read them before you upgrade from 3.x:
 >
 > - The plant total of leader/follower setups moves from `powerflow/cumulated` and
 >   `energy/cumulated/<period>` to `powerflow` and `energy/<period>`, the topics a single
@@ -45,7 +45,8 @@ forecast tomorrow's production from that history and live weather data.
 - 💡 **Local history** in a SQLite database, no external service required
 - 📈 **PV production forecasting** from a machine learning model, fed by the local history and
   Open-Meteo or OpenWeatherMap
-- 💸 **Price-based savings calculation** for consumption and export
+- 💸 **Price-based savings calculation** for consumption and export, with flat prices,
+  time-of-use schedules or dynamic prices received via MQTT
 - 🔌 **SolarEdge Wallbox monitoring** over its REST API
 - 🌐 **Module-level monitoring** through the SolarEdge monitoring site, no API key needed
 - 🚗 **EV charger monitoring and control** through the same account
