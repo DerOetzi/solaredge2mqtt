@@ -1,6 +1,8 @@
 """Shared pytest fixtures and configuration for solaredge2mqtt tests."""
 
+from collections.abc import Iterator
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -28,6 +30,28 @@ def pytest_collection_modifyitems(
             fast.append(item)
 
     items[:] = slow + fast
+
+
+@pytest.fixture
+def default_cache_dir(tmp_path: Path) -> Iterator[Path]:
+    """Point the default forecast cache directory at a temporary one.
+
+    The cachingdir validator creates the directory, so with the real default a
+    test with the forecast enabled would create the running user's cache
+    directory, or fail on /app/cache in a container that cannot write to /app.
+    """
+    directory = tmp_path / "cache"
+    with (
+        patch(
+            "solaredge2mqtt.services.forecast.settings.CONTAINER_CACHE_DIR",
+            str(directory),
+        ),
+        patch(
+            "solaredge2mqtt.services.forecast.settings.platformdirs.user_cache_dir",
+            return_value=str(directory),
+        ),
+    ):
+        yield directory
 
 
 @pytest.fixture

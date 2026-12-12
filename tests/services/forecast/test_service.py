@@ -35,6 +35,8 @@ from solaredge2mqtt.services.weather.openweathermap.models import (
 )
 from solaredge2mqtt.services.weather.result import WeatherSnapshot
 
+pytestmark = pytest.mark.usefixtures("default_cache_dir")
+
 
 @pytest.fixture(autouse=True)
 def mock_memory():

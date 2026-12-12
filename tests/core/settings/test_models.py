@@ -225,6 +225,7 @@ class TestServiceSettings:
 
             assert exc_info.value.component == "weather"
 
+    @pytest.mark.usefixtures("default_cache_dir")
     def test_is_forecast_configured_requires_location_and_weather(self):
         """Test is_forecast_configured requires both location and weather."""
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -259,6 +260,7 @@ class TestServiceSettings:
             assert settings.energy is not None
             assert settings.prices is not None
 
+    @pytest.mark.usefixtures("default_cache_dir")
     def test_is_forecast_enabled_true_when_weather_and_location_configured(self):
         """Forecast is enabled when weather and location are configured."""
         with tempfile.TemporaryDirectory() as tmpdir:
