@@ -86,26 +86,33 @@ class TestForecastSettings:
         assert settings_true.enable is True
 
     def test_default_cache_dir_in_docker_via_file(self):
-        """Docker environments should use /app/cache."""
-        with patch(
-            "solaredge2mqtt.services.forecast.settings.Path.exists",
-            return_value=True,
+        """/.dockerenv without DOCKER_CONTAINER should use /app/cache."""
+        with (
+            patch(
+                "solaredge2mqtt.services.forecast.settings.Path.exists",
+                return_value=True,
+            ),
+            patch(
+                "solaredge2mqtt.services.forecast.settings.getenv",
+                return_value=None,
+            ),
         ):
             assert _get_default_cache_dir() == "/app/cache"
 
     def test_default_cache_dir_in_docker_via_env(self):
-        """DOCKER_CONTAINER=true should force docker cache path."""
+        """DOCKER_CONTAINER=true should win before /.dockerenv is checked."""
         with (
             patch(
                 "solaredge2mqtt.services.forecast.settings.Path.exists",
                 return_value=False,
-            ),
+            ) as exists,
             patch(
                 "solaredge2mqtt.services.forecast.settings.getenv",
                 return_value="true",
             ),
         ):
             assert _get_default_cache_dir() == "/app/cache"
+            exists.assert_not_called()
 
     def test_default_cache_dir_non_docker_uses_platformdirs(self):
         """Non-docker environments should use platform cache dir."""

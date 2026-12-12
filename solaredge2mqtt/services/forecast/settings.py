@@ -12,13 +12,11 @@ def _get_default_cache_dir() -> str:
     Get the default cache directory for forecast data.
 
     Returns /app/cache in Docker containers, otherwise uses platformdirs.
-    Detection is based on the presence of /.dockerenv file or
-    DOCKER_CONTAINER environment variable.
+    The image sets DOCKER_CONTAINER=true, so that is checked first; the
+    /.dockerenv file only covers containers started from other images on
+    Docker Engine, as containerd and Podman do not create it.
     """
-    # Check for Docker environment indicators
-    is_docker = Path("/.dockerenv").exists() or getenv("DOCKER_CONTAINER") == "true"
-
-    if is_docker:
+    if getenv("DOCKER_CONTAINER") == "true" or Path("/.dockerenv").exists():
         return "/app/cache"
 
     # Use platform-specific user cache directory
