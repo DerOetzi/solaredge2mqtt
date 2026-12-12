@@ -29,8 +29,11 @@ RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
 
 FROM python:3.13-slim
 
+# DOCKER_CONTAINER: containerd and Podman create no /.dockerenv, and without
+# either the forecast cache defaults to ~/.cache instead of /app/cache
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    DOCKER_CONTAINER=true \
     PATH="/venv/bin:$PATH"
 
 WORKDIR /app
