@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from solaredge2mqtt.core.logging import logger
 
+CONTAINER_CACHE_DIR = "/app/cache"
+
 
 def _get_default_cache_dir() -> str:
     """
@@ -17,7 +19,7 @@ def _get_default_cache_dir() -> str:
     Docker Engine, as containerd and Podman do not create it.
     """
     if getenv("DOCKER_CONTAINER") == "true" or Path("/.dockerenv").exists():
-        return "/app/cache"
+        return CONTAINER_CACHE_DIR
 
     # Use platform-specific user cache directory
     return str(Path(platformdirs.user_cache_dir("se2mqtt_forecast")))
@@ -28,7 +30,9 @@ class ForecastSettings(BaseModel):
     hyperparametertuning: bool = Field(default=False)
     training_interval_hours: int = Field(default=0, ge=0)
     hyperparametertuning_interval_days: int = Field(default=7, ge=0)
-    cachingdir: str | None = Field(default_factory=_get_default_cache_dir)
+    cachingdir: str | None = Field(
+        default_factory=_get_default_cache_dir, validate_default=True
+    )
     cache_size_limit_mb: int = Field(default=512, ge=1)
     retain: bool = Field(default=False)
     battery_target_soc: float = Field(default=98.0, ge=0, le=100)

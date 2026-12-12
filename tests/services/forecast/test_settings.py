@@ -37,12 +37,20 @@ class TestForecastSettings:
 
         assert settings.is_configured is False
 
-    def test_forecast_settings_is_caching_enabled_with_default(self):
-        """Test is_caching_enabled with default cachingdir."""
+    def test_default_cachingdir_is_none_when_disabled(self):
+        """A disabled forecast leaves the default cachingdir unset."""
         settings = ForecastSettings()
 
-        # Default cachingdir is set to user cache dir
+        assert settings.cachingdir is None
+        assert settings.is_caching_enabled is False
+
+    def test_default_cachingdir_is_validated(self, default_cache_dir: Path):
+        """The default cachingdir is created 0700 like an explicit one."""
+        settings = ForecastSettings(enable=True)
+
+        assert settings.cachingdir == str(default_cache_dir.resolve())
         assert settings.is_caching_enabled is True
+        assert default_cache_dir.stat().st_mode & 0o777 == 0o700
 
     def test_forecast_settings_hyperparametertuning_flag(self):
         """Test hyperparametertuning flag."""
@@ -77,6 +85,7 @@ class TestForecastSettings:
         assert settings_false.retain is False
         assert settings_true.retain is True
 
+    @pytest.mark.usefixtures("default_cache_dir")
     def test_forecast_settings_enable_flag(self):
         """Test enable flag."""
         settings_false = ForecastSettings(enable=False)
